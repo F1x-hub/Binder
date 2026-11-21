@@ -16,6 +16,8 @@ export {
   registerCardScript,
   clearScripts,
   attackEffectFor,
+  trainerEffectFor,
+  abilityEffectFor,
   isAttackAutomated,
 } from './effects/registry';
 export type { AttackContext, AttackEffect, CardContext, CardEffect } from './effects/types';

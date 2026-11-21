@@ -33,7 +33,11 @@ export const TEXTS = {
     'As often as you like during your turn, you may use this Ability. Move a Basic {G} Energy from 1 of your Pokémon to another of your Pokémon.',
 } as const;
 
-function key(text: string, cardName?: string): string {
+/**
+ * Ключ сценария так, как его считает слой карт: имя карты в тексте становится «{self}»
+ * (у Switch текст начинается со слова «Switch»), поэтому имя нужно.
+ */
+function key(text: string, cardName: string): string {
   return effectKey(text, cardName);
 }
 
@@ -65,12 +69,12 @@ function isBasicGrassEnergy(card: BattleCard): boolean {
 
 /** Зарегистрировать сценарии (повторный вызов просто перезаписывает те же ключи). */
 export function registerStandardScripts(): void {
-  registerCardScript(key(TEXTS.nestBall), {
+  registerCardScript(key(TEXTS.nestBall, 'Nest Ball'), {
     validate: ({ g, player }) => (freeBenchIndex(g.s.players[player]) < 0 ? 'Скамейка полна: класть найденного некуда.' : null),
     run: (ctx) => searchDeck(ctx, 'basicPokemon', 'bench', 'Nest Ball: выберите базового покемона на скамейку.', 0),
   });
 
-  registerCardScript(key(TEXTS.potion), {
+  registerCardScript(key(TEXTS.potion, 'Potion'), {
     validate: ({ g, player }) => (inPlay(g.s, player).some((r) => r.slot.damage > 0) ? null : 'Лечить некого: на ваших покемонах нет урона.'),
     run: ({ g, player }) => {
       const options = inPlay(g.s, player)
@@ -80,13 +84,13 @@ export function registerStandardScripts(): void {
     },
   });
 
-  registerCardScript(key(TEXTS.switch), {
+  registerCardScript(key(TEXTS.switch, 'Switch'), {
     validate: ({ g, player }) => (benchCount(g.s.players[player]) === 0 ? 'На скамейке никого: меняться не с кем.' : null),
     run: ({ g, player }) =>
       ask(g, player, 'chooseTarget', 'Switch: кто выходит в активные?', benchOf(g, player), { kind: 'switchOwn', player }),
   });
 
-  registerCardScript(key(TEXTS.professorsResearch), {
+  registerCardScript(key(TEXTS.professorsResearch, "Professor's Research"), {
     run: ({ g, player }) => {
       // Сыгранная карта уже в сбросе: сбрасывается остальная рука
       for (const id of [...g.s.players[player].hand]) toDiscard(g, id);
@@ -95,7 +99,7 @@ export function registerStandardScripts(): void {
     },
   });
 
-  registerCardScript(key(TEXTS.bossOrders), {
+  registerCardScript(key(TEXTS.bossOrders, "Boss's Orders"), {
     validate: ({ g, opponent }) => (benchCount(g.s.players[opponent]) === 0 ? 'На скамейке соперника никого нет.' : null),
     run: ({ g, player }) =>
       ask(g, player, 'chooseTarget', "Boss's Orders: кого из скамейки соперника вывести в активные?", benchOf(g, other(player)), {
@@ -104,13 +108,13 @@ export function registerStandardScripts(): void {
       }),
   });
 
-  registerCardScript(key(TEXTS.braveryCharm), { run: () => {} });
-  registerPassive(key(TEXTS.braveryCharm), { hpBonus: (pokemon) => (isBasicPokemon(pokemon) ? 50 : 0) });
+  registerCardScript(key(TEXTS.braveryCharm, 'Bravery Charm'), { run: () => {} });
+  registerPassive(key(TEXTS.braveryCharm, 'Bravery Charm'), { hpBonus: (pokemon) => (isBasicPokemon(pokemon) ? 50 : 0) });
 
-  registerCardScript(key(TEXTS.jammingTower), { run: ({ g }) => log(g, 'Jamming Tower: инструменты не действуют.') });
-  registerPassive(key(TEXTS.jammingTower), { disablesTools: true });
+  registerCardScript(key(TEXTS.jammingTower, 'Jamming Tower'), { run: ({ g }) => log(g, 'Jamming Tower: инструменты не действуют.') });
+  registerPassive(key(TEXTS.jammingTower, 'Jamming Tower'), { disablesTools: true });
 
-  registerCardScript(key(TEXTS.quickSearch), {
+  registerCardScript(key(TEXTS.quickSearch, 'Pidgeot ex'), {
     validate: ({ g, player }) => {
       if (flagged(g, player, 'Quick Search')) return 'Quick Search уже использована в этом ходу.';
       if (g.s.players[player].deck.length === 0) return 'Колода пуста: искать нечего.';
@@ -122,7 +126,7 @@ export function registerStandardScripts(): void {
     },
   });
 
-  registerCardScript(key(TEXTS.runErrand), {
+  registerCardScript(key(TEXTS.runErrand, 'Mega Kangaskhan ex'), {
     validate: ({ g, player, source }) => {
       if (g.s.players[player].active?.top !== source) return 'Run Errand работает, только когда покемон активный.';
       if (flagged(g, player, 'Run Errand')) return 'Run Errand уже использована в этом ходу.';
@@ -135,7 +139,7 @@ export function registerStandardScripts(): void {
     },
   });
 
-  registerCardScript(key(TEXTS.solarTransfer), {
+  registerCardScript(key(TEXTS.solarTransfer, 'Mega Venusaur ex'), {
     validate: ({ g, player }) => {
       const mine = inPlay(g.s, player);
       if (mine.length < 2) return 'Переносить некуда: нужен второй покемон в игре.';
