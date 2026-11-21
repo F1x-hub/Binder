@@ -3,6 +3,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* clip, а не только hidden: фокус на карте руки (она уходит за нижний край) не прокручивает слой */
+  overflow: clip;
   background: #04060a;
 }
 

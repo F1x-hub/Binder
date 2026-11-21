@@ -338,6 +338,7 @@ function retreat(g: Game, by: PlayerId, to: InstanceId, discard: InstanceId[]): 
   if (p.retreated) reject('Отступить можно только раз за ход.');
   if (active.conditions.includes('asleep')) reject('Спящий покемон не может отступить.');
   if (active.conditions.includes('paralyzed')) reject('Парализованный покемон не может отступить.');
+  if (!p.bench.some(Boolean)) reject('На скамейке никого: отступать некому.');
   const benchIndex = p.bench.findIndex((b) => b?.top === to);
   if (benchIndex < 0) reject('Выберите покемона на своей скамейке.');
   const cost = topCard(s, active).retreat ?? 0;

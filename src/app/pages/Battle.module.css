@@ -9,4 +9,6 @@
   z-index: 1000;
   background: #04060a;
   overflow: hidden;
+  /* clip, а не только hidden: фокус на карте руки (она уходит за нижний край) не прокручивает слой */
+  overflow: clip;
 }

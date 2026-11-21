@@ -65,8 +65,11 @@ function candidates(s: GameState, player: PlayerId): BattleAction[] {
   }
   if (p.active) {
     const cost = s.cards[p.active.top]!.card.retreat ?? 0;
-    const pay = retreatPayment(s, p.active.energy, cost);
-    if (pay) for (const r of mine) if (r.where !== 'active') out.push({ a: 'retreat', to: r.slot.top, discard: pay });
+    // Не хватает энергии — кандидат всё равно есть: apply откажет с причиной для интерфейса
+    const pay = retreatPayment(s, p.active.energy, cost) ?? [...p.active.energy];
+    const bench = mine.filter((r) => r.where !== 'active');
+    for (const r of bench) out.push({ a: 'retreat', to: r.slot.top, discard: pay });
+    if (bench.length === 0) out.push({ a: 'retreat', to: '', discard: [] });
     const attacks = s.cards[p.active.top]!.card.attacks ?? [];
     attacks.forEach((atk, index) => {
       const effect = attackEffectFor(atk);

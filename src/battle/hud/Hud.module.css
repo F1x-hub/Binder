@@ -898,3 +898,36 @@
     transition: none;
   }
 }
+
+/* ───────────── Настоящая партия ───────────── */
+
+.handCard[data-selected] {
+  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(calc(var(--lift) - var(--w) * 0.28)) rotate(0deg);
+  z-index: 50 !important;
+  outline: 3px solid var(--battle-gold);
+  outline-offset: 2px;
+}
+
+/* Чья рука — слева от веера, на уровне середины карт */
+.handLabel {
+  position: absolute;
+  left: calc(-1 * (var(--n) - 1) / 2 * var(--step) - var(--w) / 2 - 12px);
+  bottom: calc(var(--w) * 0.62);
+  transform: translateX(-100%);
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--battle-gold);
+  background: rgb(14 20 32 / 0.9);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+}
+
+.gameOverSub {
+  font-size: 18px;
+  color: var(--battle-muted);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.85);
+  text-align: center;
+  max-width: min(520px, 90vw);
+}

@@ -26,6 +26,7 @@ import {
   type HpPlace,
 } from './derive';
 import { IconChevron, IconClose, IconFlag, IconGear, IconLog } from './Icons';
+import { PlayControls, type PlayHudProps } from './PlayControls';
 import styles from './Hud.module.css';
 
 export interface Popup {
@@ -59,8 +60,13 @@ export interface HudProps {
   reducedMotion: boolean;
   stats: SceneStats | null;
   showFps: boolean;
-  gameOver: { win: boolean } | null;
+  /** Конец партии: заголовок и пояснение (в демо — только победа или поражение). */
+  gameOver: { win: boolean; title?: string; sub?: string } | null;
   zoom: string | null;
+  /** Настоящая партия на движке; без него — демо по сценарию. */
+  play?: PlayHudProps;
+  /** Выбор колод заново (настоящая партия). */
+  onChangeDecks?(): void;
   onZoom(docId: string | null): void;
   onSpeed(s: Speed): void;
   onToggleFps(): void;
@@ -79,6 +85,8 @@ export function Hud(p: HudProps) {
   // Во вступлении и в концовке камера летит: подписи на столе и рука прячутся.
   const shown = p.introDone && !p.gameOver;
   const [logOpen, setLogOpen] = useState(false);
+  const [selected, setSelected] = useState<InstanceId | null>(null);
+  const handPlayer = p.play?.handPlayer ?? me;
 
   return (
     <div className={styles.root} data-intro={shown ? 'done' : 'running'}>
@@ -89,7 +97,7 @@ export function Hud(p: HudProps) {
       {shown && p.anchors && (
         <>
           <TableBadges board={start} settled={end} book={book} anchors={p.anchors} me={me} opp={opp} />
-          {myTurn && p.waiting !== null && (
+          {!p.play && myTurn && p.waiting !== null && (
             <AttackMenu
               board={start}
               book={book}
@@ -105,7 +113,27 @@ export function Hud(p: HudProps) {
         </>
       )}
 
-      {shown && <Hand board={start} settled={end} book={book} me={me} onZoom={p.onZoom} />}
+      {shown && (
+        <Hand
+          board={start}
+          settled={end}
+          book={book}
+          me={handPlayer}
+          label={handPlayer !== me ? `Рука: ${p.names[handPlayer]}` : undefined}
+          selected={p.play ? selected : null}
+          onPick={
+            p.play
+              ? (id) => setSelected((cur) => (cur === id ? null : id))
+              : (_id, docId) => {
+                  if (docId) p.onZoom(docId);
+                }
+          }
+        />
+      )}
+
+      {shown && p.play && (
+        <PlayControls {...p.play} anchors={p.anchors} selected={selected} onSelect={setSelected} onZoom={(d) => p.onZoom(d)} />
+      )}
 
       {p.popups.map((pop) => (
         <div
@@ -131,10 +159,18 @@ export function Hud(p: HudProps) {
 
       {p.gameOver && (
         <div className={styles.gameOver} role="dialog" aria-label="Конец партии">
-          <div className={styles.gameOverTitle}>{p.gameOver.win ? 'Победа' : 'Поражение'}</div>
-          <button type="button" className={styles.primary} onClick={p.onRestart}>
-            Сыграть ещё раз
-          </button>
+          <div className={styles.gameOverTitle}>{p.gameOver.title ?? (p.gameOver.win ? 'Победа' : 'Поражение')}</div>
+          {p.gameOver.sub && <div className={styles.gameOverSub}>{p.gameOver.sub}</div>}
+          <div className={styles.menuRow}>
+            <button type="button" className={styles.primary} onClick={p.onRestart}>
+              Сыграть ещё
+            </button>
+            {p.onChangeDecks && (
+              <button type="button" className={styles.secondary} onClick={p.onChangeDecks}>
+                Другие колоды
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -184,7 +220,15 @@ function TopBar(p: HudProps & { opp: PlayerId; myTurn: boolean; logOpen: boolean
   }, [turnKey, p.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = !p.introDone ? 'готовится' : p.myTurn ? 'ждёт хода' : start.current ? 'ходит' : '—';
-  const turnTitle = start.current ? (p.myTurn ? `Твой ход · ${start.turn}` : `Ход соперника · ${start.turn}`) : 'Подготовка';
+  const turnTitle = start.current
+    ? p.myTurn
+      ? `Твой ход · ${start.turn}`
+      : p.play
+        ? `Ход: ${p.names[start.current]} · ${start.turn}`
+        : `Ход соперника · ${start.turn}`
+    : start.winner !== undefined
+      ? 'Партия окончена'
+      : 'Подготовка';
   const frac = left / TURN_SECONDS;
   const R = 17;
   const C = 2 * Math.PI * R;
@@ -205,7 +249,7 @@ function TopBar(p: HudProps & { opp: PlayerId; myTurn: boolean; logOpen: boolean
 
       <div className={styles.turn} data-mine={p.myTurn || undefined}>
         <div className={styles.turnTitle}>{turnTitle}</div>
-        {start.current && (
+        {start.current && !p.play && (
           <div className={styles.timer} role="timer" aria-label={`Осталось ${formatTime(left)}`}>
             <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
               <circle cx="24" cy="24" r={R} className={styles.timerTrack} />
@@ -295,6 +339,29 @@ function SettingsMenu(p: HudProps & { onClose(): void }) {
         <input type="checkbox" checked={p.showFps} onChange={p.onToggleFps} />
         Показывать кадры в секунду
       </label>
+      {p.play ? (
+        <div className={styles.menuColumn}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => {
+              p.onClose();
+              p.onRestart();
+            }}
+          >
+            Новая партия теми же колодами
+          </button>
+          {p.onChangeDecks && (
+            <button type="button" className={styles.secondary} onClick={p.onChangeDecks}>
+              Выбрать колоды заново
+            </button>
+          )}
+          <button type="button" className={styles.secondary} onClick={p.onExit}>
+            Выйти из боя
+          </button>
+        </div>
+      ) : (
+      <>
       <div className={styles.menuLabel}>Демо</div>
       <div className={styles.menuColumn}>
         <button
@@ -319,6 +386,8 @@ function SettingsMenu(p: HudProps & { onClose(): void }) {
           Выйти из боя
         </button>
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -506,11 +575,28 @@ function AttackMenu({
 
 /* ───────────── Рука ───────────── */
 
-function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Board; book: CardBook; me: PlayerId; onZoom(d: string): void }) {
+function Hand({
+  board,
+  settled,
+  book,
+  me,
+  label,
+  selected,
+  onPick,
+}: {
+  board: Board;
+  settled: Board;
+  book: CardBook;
+  me: PlayerId;
+  label?: string;
+  selected: InstanceId | null;
+  onPick(id: InstanceId, docId: string | undefined): void;
+}) {
   const ids = visibleHand(board, settled, me);
   const n = ids.length;
   return (
-    <div className={styles.hand} style={{ '--n': n } as CSSProperties} aria-label={`Рука: ${n} карт`} role="list">
+    <div className={styles.hand} style={{ '--n': n } as CSSProperties} aria-label={`${label ?? 'Рука'}: ${n} карт`} role="list">
+      {label && <div className={styles.handLabel}>{label}</div>}
       {ids.map((id, i) => {
         const off = i - (n - 1) / 2;
         const docId = board.cards[id]?.docId;
@@ -521,6 +607,8 @@ function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Boa
             type="button"
             role="listitem"
             className={styles.handCard}
+            data-selected={selected === id || undefined}
+            aria-pressed={selected !== null ? selected === id : undefined}
             style={
               {
                 '--off': off,
@@ -529,8 +617,8 @@ function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Boa
                 zIndex: i,
               } as CSSProperties
             }
-            onClick={() => docId && onZoom(docId)}
-            aria-label={card ? `${card.name}: открыть крупно` : 'Скрытая карта'}
+            onClick={() => onPick(id, docId)}
+            aria-label={card ? card.name : 'Скрытая карта'}
           >
             <HandFace id={id} docId={docId} book={book} />
           </button>
