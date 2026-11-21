@@ -6,7 +6,8 @@
  * Ход партии (правила SV: первый игрок не атакует в первый ход):
  * 1. Монетка: первой ходит Ника.
  * 2. Ход 1, Ника: берёт карту, цепляет траву к Scatterbug.
- * 3. Ход 2, ты: берёшь карту, цепляешь огонь к Charmander, кладёшь стадион Mesagoza.
+ * 3. Ход 2, ты: берёшь карту, цепляешь огонь к Charmander, кладёшь стадион Mesagoza,
+ *    играешь Professor's Research (сброс руки, 7 новых карт).
  *    На «Steady Firebreathing» не хватает энергии — меню показывает почему.
  * 4. Ход 3, Ника: вторая энергия, Scatterbug — «Tackle» (таран) по Charmander, 20 урона.
  * 5. Ход 4, ты: вторая энергия, «Steady Firebreathing» (пламя) — 30, слабость ×2 = 60,
@@ -44,6 +45,17 @@ const MY_OPENING: Array<[string, string]> = [
   ['a7', 'sv01-178'], // Mesagoza
 ];
 
+/** Семь карт после Professor's Research. */
+const RESEARCH_DRAW: Array<[string, string]> = [
+  ['a11', 'sv03-230'], // Fire Energy
+  ['a12', 'sv03.5-005'], // Charmeleon
+  ['a13', 'sv01-032'], // Arcanine ex
+  ['a14', 'sv01-036'], // Fuecoco
+  ['a15', 'sv01-181'], // Nest Ball
+  ['a16', 'sv03-230'], // Fire Energy
+  ['a17', 'sv01-039'], // Charcadet
+];
+
 /** События вступления: раздача и монетка (камера облетает стол, пока они играют). */
 export const INTRO_EVENTS: BattleEvent[] = [
   { t: 'log', text: 'Партия началась: у каждого 7 карт в руке и 6 призов.' },
@@ -63,7 +75,6 @@ export const DEMO_STEPS: DemoStep[] = [
       move('b1', 'sv01-008', hand('p2'), active('p2')),
       move('a2', 'sv01-039', hand('p1'), bench('p1', 0)),
       move('b2', 'sv01-001', hand('p2'), bench('p2', 0)),
-      move('a3', 'sv01-036', hand('p1'), bench('p1', 1)),
       move('b3', 'sv01-013', hand('p2'), bench('p2', 1)),
       move('b4', 'x-ja-MBG-3', hand('p2'), bench('p2', 2)),
       { t: 'log', text: 'Активные: Charmander против Scatterbug.' },
@@ -80,6 +91,14 @@ export const DEMO_STEPS: DemoStep[] = [
       { t: 'attachEnergy', energy: card('a4', 'sv03-230', hand('p1')), to: 'a1' },
       move('a7', 'sv01-178', hand('p1'), { kind: 'stadium' }),
       { t: 'log', text: 'Ты прицепил огонь к Charmander и выложил стадион Mesagoza.' },
+      // Professor's Research: сбросить руку и взять 7 карт
+      { t: 'playTrainer', card: card('a8', 'sv01-190', hand('p1')) },
+      move('a8', 'sv01-190', hand('p1'), discard('p1')),
+      move('a3', 'sv01-036', hand('p1'), discard('p1')),
+      move('a5', 'sv01-032', hand('p1'), discard('p1')),
+      move('a6', 'sv01-181', hand('p1'), discard('p1')),
+      ...RESEARCH_DRAW.map(([id, docId]) => move(id, docId, deck('p1'), hand('p1'), false)),
+      { t: 'log', text: "Professor's Research: ты сбросил руку и взял 7 карт." },
     ],
   },
   { kind: 'wait', for: 'endTurn', autoMs: 3500 },

@@ -293,19 +293,21 @@
 
 .hp {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 8px));
+  transform: translateX(-50%);
   text-align: center;
+  line-height: 1.25;
   text-shadow: 0 2px 6px rgb(0 0 0 / 0.85);
 }
 
 .hpText {
   font-weight: 700;
-  font-size: 18px;
+  font-size: 1em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hpTrack {
-  height: 8px;
+  height: 6px;
   margin-top: 3px;
   border-radius: 4px;
   background: rgb(4 6 10 / 0.85);
@@ -381,7 +383,6 @@
 
 .attackMenu {
   position: absolute;
-  width: min(360px, 34vw);
   padding: 8px;
   display: flex;
   flex-direction: column;
@@ -442,8 +443,16 @@
 .attackName {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   font-weight: 600;
   font-size: 16px;
+}
+
+.attackMenu .attackName > :first-child,
+.attackMenu .attackReason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attackReason {
@@ -465,6 +474,41 @@
   font-variant-numeric: tabular-nums;
 }
 
+.attackMenu[data-compact] {
+  padding: 4px 6px;
+}
+
+.attackMenu[data-compact] .attack {
+  min-height: 44px;
+  padding: 2px 8px;
+  gap: 8px;
+}
+
+.attackMenu[data-compact] .attackName {
+  font-size: 14px;
+}
+
+.attackMenu[data-compact] .attackReason {
+  font-size: 12px;
+}
+
+.attackMenu[data-compact] .energy {
+  width: 13px;
+  height: 13px;
+}
+
+.attackMenu[data-compact] .cost {
+  min-width: 44px;
+}
+
+.attackMenu[data-compact] .attackDamage {
+  font-size: 18px;
+}
+
+.attackMenu[data-compact] .attackActions {
+  margin-top: 2px;
+}
+
 .attackActions {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
@@ -474,16 +518,21 @@
 
 /* ───────────── Рука ───────────── */
 
+/*
+ * Рука веером: карты крупнее карт на столе и перекрываются. Шаг между картами
+ * сжимается на узком окне, чтобы веер не заходил под журнал справа.
+ */
 .hand {
+  --w: clamp(104px, 12.5vw, 214px);
+  --step: clamp(28px, calc((100vw - 2 * (min(330px, 24vw) + 52px) - var(--w)) / max(var(--n) - 1, 1)), calc(var(--w) * 0.66));
   position: absolute;
   left: 50%;
-  bottom: calc(-40px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) - var(--w) * 0.5);
   height: 0;
   width: 0;
 }
 
 .handCard {
-  --w: clamp(96px, 9vw, 148px);
   position: absolute;
   left: 0;
   bottom: 0;
@@ -491,17 +540,17 @@
   aspect-ratio: 63 / 88;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
-  transform-origin: 50% 120%;
-  transform: translateX(calc(-50% + var(--off) * var(--w) * 0.82)) translateY(var(--lift)) rotate(var(--rot));
+  transform-origin: 50% 100%;
+  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(var(--lift)) rotate(var(--rot));
   transition: transform 180ms ease-out;
   filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.55));
 }
 
 .handCard:hover,
 .handCard:focus-visible {
-  transform: translateX(calc(-50% + var(--off) * var(--w) * 0.82)) translateY(-28px) rotate(0deg) scale(1.12);
+  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(calc(var(--w) * -0.4)) rotate(0deg) scale(1.08);
   z-index: 100 !important;
 }
 
@@ -695,7 +744,7 @@
   position: absolute;
   right: 18px;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  width: min(330px, 30vw);
+  width: min(330px, 24vw);
   display: flex;
   flex-direction: column;
   background: rgb(14 20 32 / 0.9);

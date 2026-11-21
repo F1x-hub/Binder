@@ -135,3 +135,72 @@ export function visibleHand(start: Board, end: Board, player: PlayerId): Instanc
   const settled = new Set(end.players[player].hand);
   return start.players[player].hand.filter((id) => settled.has(id));
 }
+
+/* ───────────── Раскладка подписей на экране ───────────── */
+
+/** Экранная точка карты (как `ScreenAnchor` сцены). */
+export interface Box {
+  x: number;
+  top: number;
+  bottom: number;
+  w: number;
+}
+
+/** Размер шрифта подписи HP от ширины карты на экране. */
+export function hpFontSize(cardW: number): number {
+  return Math.round(Math.min(19, Math.max(12, cardW * 0.13)));
+}
+
+/** Высота подписи HP: строка числа и полоса под ней. */
+export function hpHeight(cardW: number): number {
+  return Math.ceil(hpFontSize(cardW) * 1.25) + 9;
+}
+
+/** Размер точки энергии активной карты; точки стоят на нижнем крае карты, наполовину на ней. */
+export function energyDotSize(cardW: number): number {
+  return Math.round(Math.min(20, Math.max(12, cardW * 0.14)));
+}
+
+export type HpPlace = { x: number; y: number; w: number; mode: 'above' } | { x: number; y: number; w: number; mode: 'side'; side: 'left' | 'right' };
+
+/**
+ * Где поставить подпись HP активной карты. Над картой, если между её верхом и тем, что
+ * над ней (`obstacleBottom` — низ карты выше вместе с её точками энергии), хватает места;
+ * иначе — сбоку от карты на уровне её верха (своя — слева, там стадион далеко; у соперника —
+ * справа). `y` — верх подписи.
+ */
+export function placeHp(card: Box, obstacleBottom: number | null, side: 'left' | 'right'): HpPlace {
+  const h = hpHeight(card.w);
+  const w = Math.max(84, Math.round(card.w * 1.05));
+  const gap = obstacleBottom === null ? Infinity : card.top - obstacleBottom;
+  if (gap >= h + 8) return { mode: 'above', x: card.x, y: card.top - 4 - h, w };
+  const sw = Math.max(72, Math.round(card.w * 0.8));
+  const x = side === 'left' ? card.x - card.w / 2 - 10 - sw / 2 : card.x + card.w / 2 + 10 + sw / 2;
+  return { mode: 'side', side, x, y: card.top, w: sw };
+}
+
+export interface MenuPlace {
+  left: number;
+  top: number;
+  width: number;
+  /** Сжатый вид: строки ниже, шрифт мельче — когда по высоте тесно. */
+  compact: boolean;
+}
+
+/**
+ * Меню атак — справа от своей активной карты, между ней и колодой: ширина — сколько
+ * помещается до колоды (не больше 360). По высоте меню начинается у верха карты; если
+ * так оно залезло бы на скамью, оно поднимается (не выше `ceiling` — низа активной
+ * соперника) и при нужде сжимается.
+ */
+export function placeMenu(active: Box, deckLeft: number, benchTop: number, rows: number, ceiling = -Infinity): MenuPlace {
+  const left = active.x + active.w / 2 + 14;
+  const width = Math.max(200, Math.min(360, deckLeft - 14 - left));
+  const full = 16 + rows * 54 + 56;
+  const small = 10 + rows * 46 + 50;
+  const floor = benchTop - 6;
+  const compact = floor - Math.max(ceiling, -Infinity) < full && Math.min(active.top, floor - full) < ceiling + 4;
+  const height = compact ? small : full;
+  const top = Math.max(ceiling + 4, Math.min(active.top, floor - height));
+  return { left, top, width, compact };
+}

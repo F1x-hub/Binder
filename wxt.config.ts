@@ -29,6 +29,9 @@ export default defineConfig({
       'https://www.pokepolio.com/*',
       // Сканы Limitless без CORS: сканер читает их пиксели, чтобы сравнить печати с фото (src/lib/card-look.ts)
       'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/*',
+      // Сканы TCGdex для сцены боя: CDN у части картинок отдаёт CORS-заголовок дважды («*, *»),
+      // и fetch без разрешения падает (src/battle/scene/textures.ts)
+      'https://assets.tcgdex.net/*',
     ],
     // OAuth-клиент типа Chrome Extension в Google Cloud (проект binder-54fb1), привязан к ID выше.
     // chrome.identity.getAuthToken берёт аккаунт, под которым залогинен Chrome.

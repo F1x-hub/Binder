@@ -10,7 +10,21 @@ import type { Board } from '../scene/board';
 import type { Anchors, SceneStats } from '../scene/battle-scene';
 import { ENERGY_COLOR, ENERGY_NAME_RU } from '../scene/palette';
 import type { Speed } from '../scene/timing';
-import { attackOptions, cardOf, energiesOf, hpOf, retreatState, visibleHand, type AttackOption, type CardBook } from './derive';
+import {
+  attackOptions,
+  cardOf,
+  energiesOf,
+  energyDotSize,
+  hpFontSize,
+  hpOf,
+  placeHp,
+  placeMenu,
+  retreatState,
+  visibleHand,
+  type AttackOption,
+  type CardBook,
+  type HpPlace,
+} from './derive';
 import { IconChevron, IconClose, IconFlag, IconGear, IconLog } from './Icons';
 import styles from './Hud.module.css';
 
@@ -81,6 +95,9 @@ export function Hud(p: HudProps) {
               book={book}
               me={me}
               anchor={p.anchors[`active:${me}`]}
+              deck={p.anchors[`deck:${me}`]}
+              bench={p.anchors[`bench:${me}:4`]}
+              ceiling={p.anchors[`active:${opp}`]}
               onAttack={p.onAttack}
               onEndTurn={p.onEndTurn}
             />
@@ -333,14 +350,20 @@ function TableBadges({
     const a = anchors[`active:${player}`];
     if (pb.active && a) {
       const hp = hpOf(board, book, pb.active);
-      if (hp) items.push(<HpBar key={`hp-${player}`} hp={hp} x={a.x} y={a.top} w={Math.max(120, a.w * 1.1)} ko={board.knockedOut.includes(pb.active)} />);
-      items.push(<EnergyDots key={`en-${player}`} energies={energiesOf(settled, book, pb.active)} x={a.x} y={a.bottom} size={20} />);
+      // Что над активной картой: у своей — активная соперника с точками энергии на её
+      // нижнем крае, у соперника — средняя карта его скамьи.
+      const aboveKey = player === me ? `active:${opp}` : `bench:${opp}:2`;
+      const above = anchors[aboveKey];
+      const aboveBottom = above ? above.bottom + energyDotSize(above.w) / 2 + 2 : null;
+      const place = placeHp(a, aboveBottom, player === me ? 'left' : 'right');
+      if (hp) items.push(<HpBar key={`hp-${player}`} hp={hp} place={place} font={hpFontSize(a.w)} ko={board.knockedOut.includes(pb.active)} />);
+      items.push(<EnergyDots key={`en-${player}`} energies={energiesOf(settled, book, pb.active)} x={a.x} y={a.bottom} size={energyDotSize(a.w)} />);
     }
     pb.bench.forEach((id, i) => {
       const b = anchors[`bench:${player}:${i}`];
       if (!id || !b) return;
       const en = energiesOf(settled, book, id);
-      if (en.length) items.push(<EnergyDots key={`ben-${player}-${i}`} energies={en} x={b.x} y={b.bottom} size={14} />);
+      if (en.length) items.push(<EnergyDots key={`ben-${player}-${i}`} energies={en} x={b.x} y={b.bottom} size={Math.max(10, energyDotSize(b.w) - 4)} />);
       const hp = hpOf(board, book, id);
       if (hp && hp.left < hp.max) items.push(<DamageTag key={`bd-${player}-${i}`} hp={hp} x={b.x + b.w / 2} y={b.top} />);
     });
@@ -364,11 +387,16 @@ function TableBadges({
   return <>{items}</>;
 }
 
-function HpBar({ hp, x, y, w, ko }: { hp: { left: number; max: number }; x: number; y: number; w: number; ko: boolean }) {
+function HpBar({ hp, place, font, ko }: { hp: { left: number; max: number }; place: HpPlace; font: number; ko: boolean }) {
   const frac = hp.max ? hp.left / hp.max : 0;
   const tone = frac > 0.5 ? 'good' : frac > 0.25 ? 'mid' : 'low';
   return (
-    <div className={styles.hp} style={{ left: x, top: y, width: w }} data-ko={ko || undefined}>
+    <div
+      className={styles.hp}
+      style={{ left: place.x, top: place.y, width: place.w, fontSize: font }}
+      data-mode={place.mode}
+      data-ko={ko || undefined}
+    >
       <div className={styles.hpText}>
         {hp.left} / {hp.max}
       </div>
@@ -390,7 +418,7 @@ function DamageTag({ hp, x, y }: { hp: { left: number; max: number }; x: number;
 function EnergyDots({ energies, x, y, size }: { energies: EnergyType[]; x: number; y: number; size: number }) {
   if (!energies.length) return null;
   return (
-    <div className={styles.energies} style={{ left: x, top: y + 4 }} aria-label={`Энергия: ${energies.map((e) => ENERGY_NAME_RU[e]).join(', ')}`}>
+    <div className={styles.energies} style={{ left: x, top: y - size / 2 }} aria-label={`Энергия: ${energies.map((e) => ENERGY_NAME_RU[e]).join(', ')}`}>
       {energies.map((e, i) => (
         <span key={i} className={styles.energy} style={{ background: ENERGY_COLOR[e], width: size, height: size }} />
       ))}
@@ -405,6 +433,9 @@ function AttackMenu({
   book,
   me,
   anchor,
+  deck,
+  bench,
+  ceiling,
   onAttack,
   onEndTurn,
 }: {
@@ -412,6 +443,9 @@ function AttackMenu({
   book: CardBook;
   me: PlayerId;
   anchor: Anchors[string] | undefined;
+  deck: Anchors[string] | undefined;
+  bench: Anchors[string] | undefined;
+  ceiling: Anchors[string] | undefined;
   onAttack(o: AttackOption): void;
   onEndTurn(): void;
 }) {
@@ -421,8 +455,17 @@ function AttackMenu({
   const options = attackOptions(card, energies, true);
   const retreat = retreatState(board, book, me);
   if (!anchor) return null;
+  // Рамка колоды шире карты: отступ до неё берём с запасом
+  const deckLeft = deck ? deck.x - deck.w * 0.8 : anchor.x + anchor.w / 2 + 400;
+  const place = placeMenu(anchor, deckLeft, bench?.top ?? Infinity, options.length, ceiling ? ceiling.bottom + energyDotSize(ceiling.w) / 2 : -Infinity);
   return (
-    <div className={styles.attackMenu} style={{ left: anchor.x + anchor.w / 2 + 28, top: anchor.top + 6 }} role="group" aria-label="Действия активного покемона">
+    <div
+      className={styles.attackMenu}
+      data-compact={place.compact || undefined}
+      style={{ left: place.left, top: place.top, width: place.width }}
+      role="group"
+      aria-label="Действия активного покемона"
+    >
       {options.map((o) => {
         const usable = o.usable;
         return (
@@ -441,7 +484,7 @@ function AttackMenu({
               ))}
             </span>
             <span className={styles.attackName}>
-              {o.attack.name}
+              <span title={o.attack.name}>{o.attack.name}</span>
               {o.reason && <span className={styles.attackReason}>{o.reason}</span>}
             </span>
             <span className={styles.attackDamage}>{o.damageLabel}</span>
@@ -467,7 +510,7 @@ function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Boa
   const ids = visibleHand(board, settled, me);
   const n = ids.length;
   return (
-    <div className={styles.hand} aria-label={`Рука: ${n} карт`} role="list">
+    <div className={styles.hand} style={{ '--n': n } as CSSProperties} aria-label={`Рука: ${n} карт`} role="list">
       {ids.map((id, i) => {
         const off = i - (n - 1) / 2;
         const docId = board.cards[id]?.docId;
@@ -481,8 +524,8 @@ function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Boa
             style={
               {
                 '--off': off,
-                '--rot': `${off * 4}deg`,
-                '--lift': `${Math.abs(off) * Math.abs(off) * 3}px`,
+                '--rot': `${off * 3.5}deg`,
+                '--lift': `${off * off * 4}px`,
                 zIndex: i,
               } as CSSProperties
             }

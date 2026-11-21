@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { attackOptions, energiesOf, hpOf, missingEnergy, plural, retreatState, visibleHand } from '@/battle/hud/derive';
+import { attackOptions, energiesOf, hpHeight, hpOf, missingEnergy, placeHp, placeMenu, plural, retreatState, visibleHand } from '@/battle/hud/derive';
 import { applyEvents, emptyBoard } from '@/battle/scene/board';
 import { DEMO_BOOK } from '@/battle/demo/fixture';
 import { DEMO_STEPS, INTRO_EVENTS } from '@/battle/demo/script';
@@ -112,5 +112,37 @@ describe('контраст интерфейса боя', () => {
     expect(a, `нет --battle-${fg}`).toBeDefined();
     expect(b, `нет --battle-${bg}`).toBeDefined();
     expect(contrast(a!, b!)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('раскладка подписей', () => {
+  const card = { x: 500, top: 400, bottom: 560, w: 115 };
+
+  it('HP над картой, если между ней и картой выше хватает места', () => {
+    const p = placeHp(card, 320, 'left');
+    expect(p.mode).toBe('above');
+    expect(p.y + hpHeight(card.w)).toBeLessThanOrEqual(card.top);
+    expect(p.y).toBeGreaterThan(320);
+  });
+
+  it('HP сбоку, если места над картой нет, и не налезает на саму карту', () => {
+    const p = placeHp(card, 390, 'right');
+    expect(p.mode).toBe('side');
+    expect(p.x - p.w / 2).toBeGreaterThanOrEqual(card.x + card.w / 2);
+    const l = placeHp(card, 390, 'left');
+    expect(l.x + l.w / 2).toBeLessThanOrEqual(card.x - card.w / 2);
+  });
+
+  it('меню атак между активной картой и колодой, не шире места до колоды', () => {
+    const m = placeMenu(card, 900, 700, 2);
+    expect(m.left).toBeGreaterThan(card.x + card.w / 2);
+    expect(m.left + m.width).toBeLessThanOrEqual(900);
+    expect(m.compact).toBe(false);
+    // Тесно: меню поднимается к низу карты соперника, а не налезает на скамью
+    const up = placeMenu(card, 900, 520, 2, 300);
+    expect(up.top).toBeLessThan(card.top);
+    expect(up.top).toBeGreaterThan(300);
+    // Совсем тесно — сжатый вид
+    expect(placeMenu(card, 900, 520, 2, 390).compact).toBe(true);
   });
 });

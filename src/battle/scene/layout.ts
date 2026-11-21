@@ -33,20 +33,27 @@ export interface Slot {
 }
 
 /** Полуразмеры стола (плеймата). */
-export const TABLE_HALF_X = 33;
-export const TABLE_HALF_Z = 28.5;
+export const TABLE_HALF_X = 31.5;
+export const TABLE_HALF_Z = 26.5;
 
 const ACTIVE_Z = 7.8;
 const BENCH_Z = 18.8;
-export const BENCH_STEP = 7.4;
+export const BENCH_STEP = 7.2;
 export const BENCH_SCALE = 0.92;
-const PRIZE_SCALE = 0.8;
-const PRIZE_X = [-27.3, -21.8];
-const PRIZE_Z = [5.4, 13.3, 21.2];
-const PILE_X = 27.6;
+const PRIZE_SCALE = 0.72;
+const PRIZE_X = [-26.4, -21.4];
+const PRIZE_Z = [4.2, 11.1, 18];
+const PILE_X = 24;
 const DECK_Z = 7.2;
 const DISCARD_Z = 18;
-const STADIUM = { x: -12.6, z: 0 };
+const STADIUM = { x: -12.4, z: 0 };
+
+/**
+ * Игровая зона, которую камера обязана показать целиком: от подписи скамьи соперника
+ * до низа своей скамьи (её подпись и край стола могут уйти под руку), по ширине — от
+ * призов до колоды. Края стола в кадр не обязаны попадать: так карты крупнее.
+ */
+export const PLAY_BOX = { minX: -30, maxX: 30.2, minZ: -25.4, maxZ: 22.9 };
 
 /** Знак стороны по Z: свои зоны в +Z, зоны соперника в −Z. */
 function side(player: PlayerId, seat: Seat): 1 | -1 {
@@ -141,7 +148,7 @@ export function sameZone(a: Zone, b: Zone): boolean {
 export interface ZoneFrame {
   key: string;
   label: string;
-  labelAt: 'below' | 'above' | 'left';
+  labelAt: 'below' | 'above' | 'left' | 'right';
   x: number;
   z: number;
   w: number;
@@ -155,7 +162,8 @@ export function zoneFrames(seat: Seat): ZoneFrame[] {
     const s = side(player, seat);
     const mine = player === seat.me;
     // Свои подписи — под рамкой, у соперника — над ней (к его краю стола), у активных,
-    // колод и сбросов — слева: так подписи не налезают на соседние зоны.
+    // колод и сбросов — сбоку (у колоды и сброса — справа, повёрнуто: слева от них место
+    // меню атак): так подписи не налезают на соседние зоны и на меню.
     const outer = mine ? 'below' : 'above';
     frames.push({ key: `${player}-active`, label: 'Активная', labelAt: 'left', x: 0, z: ACTIVE_Z * s, w: CARD_W + 1.4, h: CARD_H + 1.4 });
     frames.push({ key: `${player}-bench`, label: 'Скамья', labelAt: outer, x: 0, z: BENCH_Z * s, w: BENCH_STEP * 5 + 0.8, h: CARD_H + 1.6 });
@@ -168,8 +176,8 @@ export function zoneFrames(seat: Seat): ZoneFrame[] {
       w: PRIZE_X[1]! - PRIZE_X[0]! + CARD_W * PRIZE_SCALE + 1.6,
       h: PRIZE_Z[2]! - PRIZE_Z[0]! + CARD_H * PRIZE_SCALE + 1.6,
     });
-    frames.push({ key: `${player}-deck`, label: 'Колода', labelAt: 'left', x: PILE_X, z: DECK_Z * s, w: CARD_W + 2.4, h: CARD_H + 2.4 });
-    frames.push({ key: `${player}-discard`, label: 'Сброс', labelAt: 'left', x: PILE_X, z: DISCARD_Z * s, w: CARD_W + 2.4, h: CARD_H + 2.4 });
+    frames.push({ key: `${player}-deck`, label: 'Колода', labelAt: 'right', x: PILE_X, z: DECK_Z * s, w: CARD_W + 2.4, h: CARD_H + 2.4 });
+    frames.push({ key: `${player}-discard`, label: 'Сброс', labelAt: 'right', x: PILE_X, z: DISCARD_Z * s, w: CARD_W + 2.4, h: CARD_H + 2.4 });
   }
   frames.push({ key: 'stadium', label: 'Стадион', labelAt: 'below', x: STADIUM.x, z: STADIUM.z, w: CARD_W + 1.4, h: CARD_H + 1.4, dashed: true });
   return frames;

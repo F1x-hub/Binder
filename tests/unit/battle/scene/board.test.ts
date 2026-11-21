@@ -90,6 +90,8 @@ describe('модель стола', () => {
     expect(b.stadium).toBe('a7');
     // У своей руки все карты открыты, временных не осталось
     expect(b.players.p1.hand.every((id) => !!b.cards[id]?.docId)).toBe(true);
-    expect(b.players.p1.deck).toBe(60 - 13 - 2);
+    expect(b.players.p1.deck).toBe(60 - 13 - 1 - 7 - 1);
+    expect(b.players.p1.hand).toHaveLength(8);
+    expect(b.players.p1.discard).toEqual(['a8', 'a3', 'a5', 'a6']);
   });
 });

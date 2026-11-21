@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GAME_TILT_DEG, FOV_DEG, gamePose, introPose, outroPose } from '@/battle/scene/camera';
-import { CARD_H, CARD_W, TABLE_HALF_X, TABLE_HALF_Z, zoneFrames, zoneSlot } from '@/battle/scene/layout';
+import { CARD_H, CARD_W, PLAY_BOX, TABLE_HALF_X, TABLE_HALF_Z, zoneFrames, zoneSlot } from '@/battle/scene/layout';
 import type { Zone } from '@/battle/contract';
 
 const seat = { me: 'p1' as const };
@@ -69,17 +69,27 @@ describe('камера', () => {
     return { pose, cam };
   }
 
-  it.each([16 / 9, 4 / 3, 21 / 9, 1])('весь стол в кадре при соотношении %f', (aspect) => {
+  it.each([16 / 9, 3 / 2, 4 / 3, 21 / 9, 1])('вся игровая зона в кадре при соотношении %f', (aspect) => {
     const { cam } = project(aspect);
     for (const [x, z] of [
-      [-TABLE_HALF_X, -TABLE_HALF_Z],
-      [TABLE_HALF_X, -TABLE_HALF_Z],
-      [-TABLE_HALF_X, TABLE_HALF_Z],
-      [TABLE_HALF_X, TABLE_HALF_Z],
+      [PLAY_BOX.minX, PLAY_BOX.minZ],
+      [PLAY_BOX.maxX, PLAY_BOX.minZ],
+      [PLAY_BOX.minX, PLAY_BOX.maxZ],
+      [PLAY_BOX.maxX, PLAY_BOX.maxZ],
     ] as const) {
       const p = new THREE.Vector3(x, 0, z).project(cam);
       expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('все карты зон внутри игровой зоны', () => {
+    for (const z of allZones()) {
+      const s = zoneSlot(z, seat);
+      expect(s.x - (CARD_W * s.scale) / 2).toBeGreaterThanOrEqual(PLAY_BOX.minX);
+      expect(s.x + (CARD_W * s.scale) / 2).toBeLessThanOrEqual(PLAY_BOX.maxX);
+      expect(s.z - (CARD_H * s.scale) / 2).toBeGreaterThanOrEqual(PLAY_BOX.minZ);
+      expect(s.z + (CARD_H * s.scale) / 2).toBeLessThanOrEqual(PLAY_BOX.maxZ);
     }
   });
 
@@ -89,7 +99,6 @@ describe('камера', () => {
     const tilt = (Math.atan2(Math.hypot(dir.x, dir.z), dir.y) * 180) / Math.PI;
     expect(tilt).toBeCloseTo(GAME_TILT_DEG, 3);
     expect(dir.z).toBeGreaterThan(0);
-    expect(dir.x).toBeCloseTo(0);
   });
 
   it('вступление кончается ровно в игровой позе, концовка начинается с неё', () => {

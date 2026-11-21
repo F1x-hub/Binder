@@ -4,12 +4,12 @@
  * и не приближает. Двигается она только во вступлении (облёт стола) и в концовке.
  */
 import * as THREE from 'three';
-import { TABLE_HALF_X, TABLE_HALF_Z } from './layout';
+import { PLAY_BOX } from './layout';
 import { ease } from './timing';
 
 /** Наклон игровой камеры от вертикали, градусы. */
-export const GAME_TILT_DEG = 40;
-export const FOV_DEG = 34;
+export const GAME_TILT_DEG = 46;
+export const FOV_DEG = 20;
 
 /** Поля кадра в долях экрана: снизу место под руку, сверху — под строку хода. */
 export interface FrameMargins {
@@ -18,29 +18,31 @@ export interface FrameMargins {
   side: number;
 }
 
-export const DEFAULT_MARGINS: FrameMargins = { top: 0.08, bottom: 0.17, side: 0.02 };
+export const DEFAULT_MARGINS: FrameMargins = { top: 0.075, bottom: 0.2, side: 0.012 };
 
 export interface CameraPose {
   position: THREE.Vector3;
   target: THREE.Vector3;
 }
 
-/** Углы стола (с бортиком), которые обязаны попасть в кадр. */
+/** Углы игровой зоны, которые обязаны попасть в кадр. */
 function tableCorners(): THREE.Vector3[] {
-  const x = TABLE_HALF_X + 1.5;
-  const z = TABLE_HALF_Z + 1.5;
+  const b = PLAY_BOX;
   return [
-    new THREE.Vector3(-x, 0, -z),
-    new THREE.Vector3(x, 0, -z),
-    new THREE.Vector3(-x, 0, z),
-    new THREE.Vector3(x, 0, z),
+    new THREE.Vector3(b.minX, 0, b.minZ),
+    new THREE.Vector3(b.maxX, 0, b.minZ),
+    new THREE.Vector3(b.minX, 0, b.maxZ),
+    new THREE.Vector3(b.maxX, 0, b.maxZ),
   ];
 }
 
+/** Камера стоит напротив середины игровой зоны по ширине (зона чуть сдвинута влево). */
+const CENTER_X = (PLAY_BOX.minX + PLAY_BOX.maxX) / 2;
+
 function poseAt(distance: number, targetZ: number, tiltDeg: number): CameraPose {
   const tilt = (tiltDeg * Math.PI) / 180;
-  const target = new THREE.Vector3(0, 0, targetZ);
-  const position = new THREE.Vector3(0, Math.cos(tilt) * distance, targetZ + Math.sin(tilt) * distance);
+  const target = new THREE.Vector3(CENTER_X, 0, targetZ);
+  const position = new THREE.Vector3(CENTER_X, Math.cos(tilt) * distance, targetZ + Math.sin(tilt) * distance);
   return { position, target };
 }
 
@@ -89,7 +91,7 @@ export function gamePose(aspect: number, margins: FrameMargins = DEFAULT_MARGINS
     const wantCenter = (top + bottom) / 2;
     const center = (minY + maxY) / 2;
     // Стол выше нужного — смотрим дальше (−Z), и он опускается в кадре.
-    tz -= (center - wantCenter) * TABLE_HALF_Z * 0.9;
+    tz -= (center - wantCenter) * (PLAY_BOX.maxZ - PLAY_BOX.minZ) * 0.45;
   }
   return poseAt(hi, tz, tiltDeg);
 }

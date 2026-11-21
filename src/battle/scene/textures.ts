@@ -296,7 +296,17 @@ export function playmatTextures(seat: Seat): MatTextures {
     roundRect(bctx, x, y, w, h, 0.8 * MAT_PX);
     bctx.stroke();
     ctx.fillStyle = SCENE_COLORS.matLabel;
-    if (f.labelAt === 'left') {
+    if (f.labelAt === 'right') {
+      // Вдоль правого края рамки, снизу вверх
+      ctx.save();
+      ctx.translate(x + w + 0.95 * MAT_PX, y + h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(f.label, 0, 0);
+      ctx.restore();
+      ctx.textBaseline = 'top';
+    } else if (f.labelAt === 'left') {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(f.label, x - 0.45 * MAT_PX, y + h / 2);
