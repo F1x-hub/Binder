@@ -74,10 +74,16 @@ describe('что видит игрок', () => {
 
   it('события раздачи: свои призы скрыты и от себя', () => {
     const r = new Runner(config(undefined, undefined, 'view'));
-    const prizes = r.events.filter((e) => e.t === 'move' && e.to.kind === 'prize');
-    expect(prizes).toHaveLength(12);
+    const deals = r.events.filter((e) => e.t === 'setupDeal' && e.prizes.length > 0);
+    expect(deals).toHaveLength(2);
     for (const pl of ['p1', 'p2'] as const) {
-      expect(eventsFor(r.state, prizes, pl).every((e) => e.t === 'move' && e.card.docId === undefined)).toBe(true);
+      for (const e of eventsFor(r.state, deals, pl)) {
+        if (e.t !== 'setupDeal') throw new Error('не раздача');
+        expect(e.prizes).toHaveLength(6);
+        expect(e.prizes.every((c) => c.docId === undefined)).toBe(true);
+        // Свою руку игрок видит, чужую — нет
+        expect(e.hand.every((c) => (e.player === pl ? c.docId !== undefined : c.docId === undefined))).toBe(true);
+      }
     }
   });
 });

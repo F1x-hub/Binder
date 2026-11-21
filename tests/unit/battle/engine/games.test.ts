@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { BattleCard } from '../../../../src/battle/contract';
-import { apply, createGame, legalActions, replay, ReplayError, type GameOverReason } from '../../../../src/battle/engine';
+import { allowedActions, apply, createGame, replay, ReplayError, type GameOverReason } from '../../../../src/battle/engine';
 import { C, config, energy, fireDeck, lightningDeck, repeat } from './fixtures';
 import { playOut, Runner } from './harness';
 
@@ -91,7 +91,7 @@ describe('детерминизм и журнал', () => {
     const r = play(fireDeck(), lightningDeck(), 'bad', 2);
     const log = [...r.log];
     const e = log[3]!;
-    log[3] = { by: e.by === 'p1' ? 'p2' : 'p1', action: e.action };
+    log[3] = { seq: e.seq, by: e.by === 'p1' ? 'p2' : 'p1', action: e.action };
     expect(() => replay(r.config, log)).toThrow(ReplayError);
   });
 
@@ -108,7 +108,7 @@ describe('детерминизм и журнал', () => {
     let state = createGame(r.config).state;
     for (const entry of r.log.slice(0, 60)) {
       for (const pl of ['p1', 'p2'] as const) {
-        for (const a of legalActions(state, pl)) expect(apply(state, pl, a).ok).toBe(true);
+        for (const a of allowedActions(state, pl)) expect(apply(state, pl, a).ok).toBe(true);
       }
       const next = apply(state, entry.by, entry.action);
       if (!next.ok) throw new Error(next.error);

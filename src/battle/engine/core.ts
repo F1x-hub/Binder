@@ -12,6 +12,7 @@ import type {
   SpecialCondition,
   Zone,
 } from '../contract';
+import { hpBonusOf } from './effects/passive';
 import { flipCoin, shuffleInPlace } from './rng';
 import {
   PLAYERS,
@@ -78,8 +79,11 @@ export function prizeValueOf(card: BattleCard): number {
   switch (card.ruleBox) {
     case 'Mega ex':
     case 'VMAX':
+    case 'TAG TEAM':
+    case 'V-UNION':
       return 3;
     case 'ex':
+    case 'EX':
     case 'V':
     case 'VSTAR':
     case 'GX':
@@ -142,8 +146,12 @@ export function topCard(s: GameState, slot: Slot): BattleCard {
   return cardOf(s, slot.top);
 }
 
+/** Здоровье покемона с прибавкой от инструментов. Без данных о здоровье — 0 (сам не выбывает). */
 export function hpOf(s: GameState, slot: Slot): number {
-  return topCard(s, slot).hp ?? 0;
+  const card = topCard(s, slot);
+  if (!card.hp) return 0;
+  const stadium = s.stadium ? s.cards[s.stadium.id]?.card : null;
+  return card.hp + hpBonusOf(card, slot.tools.map((id) => cardOf(s, id)), stadium);
 }
 
 export function newSlot(id: InstanceId, turn: number): Slot {
@@ -373,16 +381,19 @@ export function processKnockouts(g: Game): void {
 
 export function takePrizes(g: Game, player: PlayerId, count: number): void {
   const p = g.s.players[player];
-  let taken = 0;
-  for (let i = 0; i < p.prizes.length && taken < count; i++) {
+  const taken: { id: InstanceId; slot: number }[] = [];
+  for (let i = 0; i < p.prizes.length && taken.length < count; i++) {
     const id = p.prizes[i];
-    if (!id) continue;
-    p.prizes[i] = null;
-    p.hand.push(id);
-    moveEvent(g, id, { kind: 'prize', player, slot: i }, { kind: 'hand', player, index: p.hand.length - 1 }, false);
-    taken++;
+    if (id) taken.push({ id, slot: i });
   }
-  if (taken > 0) g.ev.push({ t: 'takePrize', player, count: taken });
+  if (taken.length === 0) return;
+  // Сначала объявление (сцена поднимает эти карты), потом карты едут в руку.
+  g.ev.push({ t: 'takePrize', player, cards: taken.map(({ id, slot }) => cardView(g.s, id, { kind: 'prize', player, slot })) });
+  for (const { id, slot } of taken) {
+    p.prizes[slot] = null;
+    p.hand.push(id);
+    moveEvent(g, id, { kind: 'prize', player, slot }, { kind: 'hand', player, index: p.hand.length - 1 }, false);
+  }
 }
 
 export function prizesLeft(p: PlayerState): number {
@@ -396,6 +407,7 @@ export function gameOver(g: Game, winner: PlayerId | null, reason: GameOverReaso
   g.s.phase = 'over';
   g.s.result = { winner, reason };
   g.s.prompt = null;
+  g.s.promptStep = null;
   g.s.pending = [];
   g.ev.push({ t: 'gameOver', winner, reason });
 }
@@ -416,7 +428,7 @@ export function checkWin(g: Game): boolean {
   if (a === 0 && b === 0) return false;
   if (a > b) gameOver(g, 'p1', wins.p1[0]!);
   else if (b > a) gameOver(g, 'p2', wins.p2[0]!);
-  else gameOver(g, null, 'suddenDeath');
+  else gameOver(g, null, 'tiebreaker');
   return true;
 }
 
@@ -433,6 +445,7 @@ export function setPrompt(
 ): Prompt {
   const prompt: Prompt = { id: `${g.s.seq}:${kind}:${player}`, player, kind, text, options, min, max };
   g.s.prompt = prompt;
+  g.s.promptStep = null;
   return prompt;
 }
 
@@ -514,6 +527,7 @@ export function startTurn(g: Game, player: PlayerId): void {
   p.supporterPlayed = false;
   p.stadiumPlayed = false;
   p.retreated = false;
+  p.turnFlags = [];
   for (const pl of PLAYERS) for (const r of inPlay(s, pl)) r.slot.abilitiesUsed = [];
   g.ev.push({ t: 'turnStart', player, turn: s.turn });
   if (p.deck.length === 0) {

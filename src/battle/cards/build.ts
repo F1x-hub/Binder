@@ -33,6 +33,8 @@ export type BuildContext = {
   /** Как напечатано, если это не английское имя (корейское имя у карты из японского каталога) */
   printedName?: string | null;
   image?: BattleCard['image'];
+  /** Язык текстов, если перевода нет ('ja', 'zh-cn'…); у английского каталога не задаётся */
+  textLang?: string;
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -86,11 +88,14 @@ function abilityOf(kind: BattleAbility['kind'], name: string, abilityText: strin
   return { kind, name, text: abilityText, ...(key ? { effectKey: key } : {}) };
 }
 
-/** Категория, если данных о ней нет: базовая энергия и ACE SPEC узнаются по имени, остальное — покемон. */
-export function guessCategory(name: string): CardCategory {
+/**
+ * Категория, если данных о ней нет: базовая энергия и ACE SPEC узнаются по имени однозначно,
+ * про остальное карта не знает ничего — null (контракт v2: карта играется только руками).
+ */
+export function guessCategory(name: string): CardCategory | null {
   if (isBasicEnergyName(name) || basicEnergyType(name)) return 'Energy';
   if (isAceSpecName(name)) return 'Trainer';
-  return 'Pokemon';
+  return null;
 }
 
 /** Карта без боевых данных: играется только руками. */
@@ -100,7 +105,7 @@ export function emptyCard(context: BuildContext & { name: string; category?: Car
     docId,
     name,
     ...(printedName && printedName !== name ? { printedName } : {}),
-    category: context.category ?? guessCategory(name),
+    category: context.category !== undefined && context.category !== null ? context.category : guessCategory(name),
     source: 'none',
     ...(image ? { image } : {}),
   };
@@ -127,11 +132,14 @@ export function fromCatalogCard(raw: Raw, context: BuildContext, translation?: R
   const name = englishName || printed || context.docId;
   const printedName = context.printedName || (printed && printed !== name ? printed : '');
   const category = categoryOf(raw.category);
+  // Тексты по-английски, если есть перевод или это английский каталог; иначе — язык каталога
+  const textLang = translation ? undefined : context.textLang;
   const base = {
     docId: context.docId,
     name,
     ...(printedName && printedName !== name ? { printedName } : {}),
     source: context.source,
+    ...(textLang && textLang !== 'en' ? { textLang } : {}),
     ...(context.image ? { image: context.image } : {}),
   };
   if (!category) return emptyCard({ ...context, name, printedName, category: null });
@@ -162,13 +170,15 @@ export function fromCatalogCard(raw: Raw, context: BuildContext, translation?: R
     const hp = numberOf(raw.hp);
     const retreat = numberOf(raw.retreat);
     const evolvesFrom = text(raw.evolveFrom);
+    // У неанглийского каталога имя предка напечатанное: английское неизвестно
+    const printedCatalog = Boolean(context.textLang && context.textLang !== 'en');
     return {
       ...base,
       category,
       ...(hp !== null ? { hp } : {}),
       ...(types.length > 0 ? { types } : {}),
       ...(stage ? { stage } : {}),
-      ...(evolvesFrom ? { evolvesFrom } : {}),
+      ...(evolvesFrom ? (printedCatalog ? { evolvesFromPrinted: evolvesFrom } : { evolvesFrom }) : {}),
       prizeValue: rule.prizeValue,
       ruleBox: rule.ruleBox,
       attacks,
@@ -221,6 +231,7 @@ export function fromLimitless(original: Raw, english: Raw | null, context: Build
     name,
     ...(printedName && printedName !== name ? { printedName } : {}),
     source: context.source,
+    ...(english ? {} : { textLang: 'ja' }),
     ...(context.image ? { image: context.image } : {}),
   };
   if (!category) return emptyCard({ ...context, name, printedName, category: null });

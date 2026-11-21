@@ -3,7 +3,7 @@
  * монетка решает, кто выбирает очерёдность, раздача, муллиганы, призы.
  */
 import type { BattleCard, BattleEvent, PlayerId } from '../contract';
-import { draw, isBasicPokemon, log, moveEvent, setPrompt, shuffleDeck, coin, type Game } from './core';
+import { cardView, isBasicPokemon, log, moveEvent, setPrompt, shuffleDeck, coin, type Game } from './core';
 import { rngFrom, shuffleInPlace } from './rng';
 import {
   BENCH_SIZE,
@@ -54,6 +54,7 @@ function emptyPlayer(seed: string): PlayerState {
     mulligans: 0,
     mulliganBonus: 0,
     ready: false,
+    turnFlags: [],
   };
 }
 
@@ -67,10 +68,14 @@ export interface CreateResult {
  * Новая партия. ID карт — `p1-00`…: номер даётся после тасовки по секретному
  * зерну, поэтому по ID и списку колоды нельзя узнать, какая это карта.
  */
+function handViews(g: Game, player: PlayerId) {
+  return g.s.players[player].hand.map((id, index) => cardView(g.s, id, { kind: 'hand', player, index }));
+}
+
 export function createGame(config: GameConfig): CreateResult {
   for (const pl of PLAYERS) checkDeckForBattle(pl, config.decks[pl]);
   const s: GameState = {
-    version: 1,
+    version: 2,
     phase: 'setup',
     turn: 0,
     current: 'p1',
@@ -81,6 +86,7 @@ export function createGame(config: GameConfig): CreateResult {
     stadium: null,
     coin: rngFrom(`coin:${config.seeds.coin}`),
     prompt: null,
+    promptStep: null,
     pending: [],
     afterAttack: false,
     result: null,
@@ -103,14 +109,17 @@ export function createGame(config: GameConfig): CreateResult {
     shuffleInPlace(p.rng, p.deck);
   }
 
-  // Муллиганы обязательны, поэтому движок делает их сам.
+  // Муллиганы обязательны, поэтому движок делает их сам. Каждая раздача — `setupDeal`
+  // (рука без призов); рука без базового покемона открывается сопернику и уходит в колоду.
   for (const pl of PLAYERS) {
     const p = s.players[pl];
     for (;;) {
-      draw(g, pl, HAND_SIZE);
+      p.hand = p.deck.splice(0, HAND_SIZE);
       if (p.hand.some((id) => isBasicPokemon(s.cards[id]!.card))) break;
       p.mulligans += 1;
+      g.ev.push({ t: 'setupDeal', player: pl, hand: handViews(g, pl), prizes: [] });
       log(g, `Муллиган: у игрока ${pl} нет базового покемона, рука показана сопернику.`);
+      g.ev.push({ t: 'reveal', cards: handViews(g, pl) });
       for (const id of [...p.hand]) {
         moveEvent(g, id, { kind: 'hand', player: pl }, { kind: 'deck', player: pl }, true);
       }
@@ -123,12 +132,12 @@ export function createGame(config: GameConfig): CreateResult {
   s.players.p1.mulliganBonus = Math.max(0, m2 - m1);
   s.players.p2.mulliganBonus = Math.max(0, m1 - m2);
 
+  // Итоговая рука и призы — одним событием на игрока: сцена раскладывает их сразу.
   for (const pl of PLAYERS) {
     const p = s.players[pl];
-    const prizes = p.deck.splice(0, PRIZE_COUNT);
-    p.prizes = prizes;
-    prizes.forEach((id, slot) => moveEvent(g, id, { kind: 'deck', player: pl }, { kind: 'prize', player: pl, slot }, false));
-    g.ev.push({ t: 'setupDeal', player: pl, hand: p.hand.length, prizes: p.prizes.length });
+    p.prizes = p.deck.splice(0, PRIZE_COUNT);
+    const prizes = p.prizes.map((id, slot) => cardView(s, id!, { kind: 'prize', player: pl, slot }));
+    g.ev.push({ t: 'setupDeal', player: pl, hand: handViews(g, pl), prizes });
   }
 
   const prompt = setPrompt(g, chooser, 'chooseFirst', 'Вы выиграли монетку. Ходить первым или вторым?', ['first', 'second']);

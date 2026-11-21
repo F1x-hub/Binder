@@ -26,7 +26,9 @@ export const REDUCED_MAX_MS = 240;
 export function baseDuration(ev: BattleEvent): number {
   switch (ev.t) {
     case 'setupDeal':
-      return 380 + 90 * (ev.prizes + ev.hand);
+      return 380 + 90 * (ev.prizes.length + ev.hand.length);
+    case 'reveal':
+      return ev.cards.length ? 600 : 0;
     case 'coinFlip':
       return 1700;
     case 'turnStart':
@@ -57,7 +59,7 @@ export function baseDuration(ev: BattleEvent): number {
     case 'knockout':
       return 1000;
     case 'takePrize':
-      return 450 + 350 * ev.count;
+      return 450 + 350 * ev.cards.length;
     case 'manualEffect':
     case 'log':
       return 0;

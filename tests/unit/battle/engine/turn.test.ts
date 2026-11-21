@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleCard } from '../../../../src/battle/contract';
-import { legalActions } from '../../../../src/battle/engine';
+import { allowedActions, legalActions } from '../../../../src/battle/engine';
 import { C, config, energy, repeat } from './fixtures';
 import { benchFromDeck, charge, fake, pull, Runner } from './harness';
 
@@ -199,11 +199,17 @@ describe('допустимые действия', () => {
     r.do('p2', { a: 'endTurn' });
     benchFromDeck(r.state, 'p1', 'Charmander');
     charge(r.state, 'p1', 'Fire Energy', 2);
-    const legal = legalActions(r.state, 'p1');
+    const legal = allowedActions(r.state, 'p1');
     expect(legal.length).toBeGreaterThan(3);
     for (const a of legal) expect(r.try('p1', a)).toBeNull();
     expect(legal).toContainEqual({ a: 'endTurn' });
     expect(legal).toContainEqual({ a: 'attack', index: 1 });
-    expect(legalActions(r.state, 'p2')).toEqual([{ a: 'concede' }]);
+    expect(allowedActions(r.state, 'p2')).toEqual([{ a: 'concede' }]);
+    // legalActions отдаёт и недоступные — с причиной от самого apply
+    const all = legalActions(r.state, 'p1');
+    const refused = all.filter((x) => !x.ok);
+    expect(refused.length).toBeGreaterThan(0);
+    for (const x of refused) expect(x.reason).toMatch(/\S/);
+    expect(all.filter((x) => x.ok).map((x) => x.action)).toEqual(legal);
   });
 });

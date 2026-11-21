@@ -164,9 +164,9 @@ export type RuleBox = NonNullable<BattleCard['ruleBox']>;
  * Правило карты и сколько призов за её нокаут, по имени (английскому или напечатанному):
  * - «Mega Venusaur ex», «メガゲンガーex», «超级…ex» — Mega ex, 3 приза (эпоха Mega Evolution);
  * - «Charizard ex», «リザードンex» и старые «Charizard-EX», «M Charizard-EX» — ex, 2 приза
- *   (в контракте нет отдельного EX эпохи XY, а призов у них столько же);
- * - VMAX — 3, VSTAR — 2, V — 2, V-UNION — V и 3;
- * - GX — 2, TAG TEAM («Pikachu & Zekrom-GX») — GX и 3;
+ *   («Charizard-EX» и «M Charizard-EX» — EX, см. ниже);
+ * - VMAX — 3, VSTAR — 2, V — 2, V-UNION — 3; старые EX (XY, BW) — EX и 2; Prism Star — 1;
+ * - GX — 2, TAG TEAM («Pikachu & Zekrom-GX») — TAG TEAM и 3;
  * - Radiant («Radiant Charizard», «かがやくリザードン», «光辉喷火龙») — 1;
  * - остальные — без правила, 1 приз.
  */
@@ -174,16 +174,17 @@ export function ruleBoxOf(name: string, stage?: string | null): { ruleBox: RuleB
   const key = name.normalize('NFKC').trim();
   const stageKey = (stage ?? '').replace(/[\s_-]+/g, '').toLowerCase();
   if (/^(?:radiant\s|かがやく|光辉|光輝)/i.test(key)) return { ruleBox: 'Radiant', prizeValue: 1 };
-  if (/V[\s-]?UNION$/i.test(key) || stageKey === 'vunion') return { ruleBox: 'V', prizeValue: 3 };
+  if (/[◇◆]$|prism star$/i.test(key)) return { ruleBox: 'Prism Star', prizeValue: 1 };
+  if (/V[\s-]?UNION$/i.test(key) || stageKey === 'vunion') return { ruleBox: 'V-UNION', prizeValue: 3 };
   if (/(?:^|[^A-Za-z])VMAX$/i.test(key)) return { ruleBox: 'VMAX', prizeValue: 3 };
   if (/(?:^|[^A-Za-z])VSTAR$/i.test(key)) return { ruleBox: 'VSTAR', prizeValue: 2 };
-  if (/(?:^|[^A-Za-z])GX$/i.test(key)) return { ruleBox: 'GX', prizeValue: /&/.test(key) ? 3 : 2 };
+  if (/(?:^|[^A-Za-z])GX$/i.test(key)) return /&/.test(key) ? { ruleBox: 'TAG TEAM', prizeValue: 3 } : { ruleBox: 'GX', prizeValue: 2 };
   // Современный «ex» пишется строчными; «-EX» и «EX» — эпохи XY и Black & White
   if (/(?:^|[^A-Za-z])ex$/.test(key)) {
     const mega = /^(?:mega\s|メガ|超级|超級)/i.test(key);
     return mega ? { ruleBox: 'Mega ex', prizeValue: 3 } : { ruleBox: 'ex', prizeValue: 2 };
   }
-  if (/(?:^|[^A-Za-z])EX$/.test(key)) return { ruleBox: 'ex', prizeValue: 2 };
+  if (/(?:^|[^A-Za-z])EX$/.test(key)) return { ruleBox: 'EX', prizeValue: 2 };
   if (/(?:^|[^A-Za-z])V$/.test(key)) return { ruleBox: 'V', prizeValue: 2 };
   return { ruleBox: null, prizeValue: 1 };
 }

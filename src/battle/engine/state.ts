@@ -4,14 +4,18 @@
  * работает с копией.
  */
 import type {
-  BattleAction,
   BattleCard,
   BattleEvent,
   InstanceId,
+  LoggedAction,
   PlayerId,
+  Prompt,
   SpecialCondition,
 } from '../contract';
+import type { EffectStep } from './effects/steps';
 import type { RngState } from './rng';
+
+export type { LoggedAction, Prompt };
 
 export const HAND_SIZE = 7;
 export const PRIZE_COUNT = 6;
@@ -65,24 +69,14 @@ export interface PlayerState {
   /** Сколько карт игрок ещё может взять за лишние муллиганы соперника. */
   mulliganBonus: number;
   ready: boolean;
+  /**
+   * Отметки сценариев на этот ход («Quick Search уже был»): правило «не больше одной способности
+   * с таким именем за ход» относится к игроку, а не к одному покемону. Сбрасываются в начале хода.
+   */
+  turnFlags: string[];
 }
 
-export type PromptKind = 'chooseFirst' | 'promote' | 'mulliganDraw';
-
-/**
- * Запрос выбора игроку. Ответ — действие `choose` с этим `id` и `picks`
- * из `options`. Варианты — строки: ID карт или служебные значения
- * (`first`/`second`, число карт).
- */
-export interface Prompt {
-  id: string;
-  player: PlayerId;
-  kind: PromptKind;
-  text: string;
-  options: string[];
-  min: number;
-  max: number;
-}
+export type PromptKind = Prompt['kind'];
 
 export type GameOverReason = Extract<BattleEvent, { t: 'gameOver' }>['reason'];
 
@@ -100,7 +94,7 @@ export interface OwnedCard {
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   phase: 'setup' | 'play' | 'over';
   /** Номер хода партии: 0 — подготовка, 1 — первый ход первого игрока. */
   turn: number;
@@ -115,6 +109,8 @@ export interface GameState {
   /** Общий ГПСЧ монеток. */
   coin: RngState;
   prompt: Prompt | null;
+  /** Что сделать с ответом на запрос эффекта карты (поиск, цель, выбор энергии). */
+  promptStep: EffectStep | null;
   pending: PendingStep[];
   /**
    * Атака уже была, но у неё ручной эффект: ход не кончается сам, игрок
@@ -128,12 +124,6 @@ export interface GameConfig {
   decks: Record<PlayerId, BattleCard[]>;
   /** Секретные зёрна колод и общее зерно монеток. */
   seeds: { p1: string; p2: string; coin: string };
-}
-
-/** Запись журнала: кто и что сделал. */
-export interface LoggedAction {
-  by: PlayerId;
-  action: BattleAction;
 }
 
 export type ApplyResult =

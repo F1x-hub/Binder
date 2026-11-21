@@ -98,13 +98,6 @@ describe('подготовка', () => {
     expect(found).toBe(true);
   });
 
-  it('действие «mulligan» отклоняется с объяснением', () => {
-    const r = new Runner(config());
-    const pr = r.state.prompt!;
-    r.do(pr.player, { a: 'choose', promptId: pr.id, picks: ['first'] });
-    expect(r.try('p1', { a: 'mulligan' })).toMatch(/движок делает сам/);
-  });
-
   it('выкладка: только базовые, сначала активный, скамейка до 5', () => {
     const r = new Runner(config());
     const pr = r.state.prompt!;

@@ -56,11 +56,24 @@ const RESEARCH_DRAW: Array<[string, string]> = [
   ['a17', 'sv01-039'], // Charcadet
 ];
 
+/**
+ * Раздача демо: карты без docId с временными ID `anon:…`. Сценарий потом называет их
+ * своими ID (`a10`, `b2`), и модель стола переименовывает временную карту из зоны `from`.
+ */
+function deal(player: PlayerId): BattleEvent {
+  return {
+    t: 'setupDeal',
+    player,
+    hand: Array.from({ length: 7 }, (_, index) => ({ id: `anon:demo:${player}:hand${index}`, zone: { kind: 'hand' as const, player, index } })),
+    prizes: Array.from({ length: 6 }, (_, slot) => ({ id: `anon:demo:${player}:prize${slot}`, zone: { kind: 'prize' as const, player, slot } })),
+  };
+}
+
 /** События вступления: раздача и монетка (камера облетает стол, пока они играют). */
 export const INTRO_EVENTS: BattleEvent[] = [
   { t: 'log', text: 'Партия началась: у каждого 7 карт в руке и 6 призов.' },
-  { t: 'setupDeal', player: 'p2', hand: 7, prizes: 6 },
-  { t: 'setupDeal', player: 'p1', hand: 7, prizes: 6 },
+  deal('p2'),
+  deal('p1'),
   { t: 'coinFlip', player: 'p2', heads: true, reason: 'firstTurn' },
   { t: 'log', text: 'Монетка: орёл. Первой ходит Ника.' },
 ];
@@ -131,7 +144,7 @@ export function finisherEvents(): BattleEvent[] {
     { t: 'knockout', target: 'b1' },
     { t: 'log', text: 'Scatterbug в нокауте.' },
     move('b1', 'sv01-008', active('p2'), discard('p2')),
-    { t: 'takePrize', player: 'p1', count: 1 },
+    { t: 'takePrize', player: 'p1', cards: [{ id: 'anon:demo:p1:prize0', zone: { kind: 'prize', player: 'p1', slot: 0 } }] },
     move('a10', 'sv01-190', { kind: 'prize', player: 'p1', slot: 0 }, hand('p1'), false),
     { t: 'log', text: 'Ты взял приз: осталось 5.' },
     move('b2', 'sv01-001', bench('p2', 0), active('p2')),

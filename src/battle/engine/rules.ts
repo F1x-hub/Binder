@@ -2,34 +2,51 @@
 import type { BattleAttack, BattleCard, EnergyType, InstanceId } from '../contract';
 import type { GameState } from './state';
 
+/** Одна единица энергии: тип или «любой из этих типов». */
+export type EnergyUnit = EnergyType | EnergyType[];
+
 /**
- * Единицы энергии карты. Каждый элемент `provides` — одна единица
- * (Double Turbo — две бесцветные). Карта без `provides` даёт одну бесцветную.
+ * Единицы энергии карты. Каждый элемент `provides` — одна единица (Double Turbo — две
+ * бесцветные), список внутри элемента — «любой из этих типов». Карта без `provides` даёт
+ * одну бесцветную.
  */
-export function unitsOf(card: BattleCard): EnergyType[] {
+export function unitsOf(card: BattleCard): EnergyUnit[] {
   return card.provides?.length ? card.provides : ['Colorless'];
 }
 
-/** Хватает ли энергии на стоимость: цветные — своим типом, бесцветные — любой. */
-export function canPay(cost: EnergyType[], units: EnergyType[]): boolean {
-  const have = new Map<EnergyType, number>();
-  for (const u of units) have.set(u, (have.get(u) ?? 0) + 1);
-  let colorless = 0;
-  for (const c of cost) {
-    if (c === 'Colorless') {
-      colorless++;
-      continue;
-    }
-    const n = have.get(c) ?? 0;
-    if (n === 0) return false;
-    have.set(c, n - 1);
-  }
-  let left = 0;
-  for (const n of have.values()) left += n;
-  return left >= colorless;
+function unitPays(unit: EnergyUnit, type: EnergyType): boolean {
+  return Array.isArray(unit) ? unit.includes(type) : unit === type;
 }
 
-export function attachedUnits(s: GameState, energy: InstanceId[]): EnergyType[] {
+/** Может ли единица оплатить цветную стоимость `type` (единица из списка — любым его типом). */
+export function unitMatches(unit: EnergyUnit, type: EnergyType): boolean {
+  return unitPays(unit, type);
+}
+
+/**
+ * Хватает ли энергии на стоимость: цветные — своим типом, бесцветные — любой единицей.
+ * Единица «любой из типов» может пойти на любой свой тип: цветные раздаются перебором.
+ */
+export function canPay(cost: EnergyType[], units: EnergyUnit[]): boolean {
+  const colored = cost.filter((c) => c !== 'Colorless');
+  const colorless = cost.length - colored.length;
+  if (units.length < cost.length) return false;
+  const used = new Array<boolean>(units.length).fill(false);
+  const assign = (i: number): boolean => {
+    if (i === colored.length) return true;
+    for (let u = 0; u < units.length; u++) {
+      if (used[u] || !unitPays(units[u]!, colored[i]!)) continue;
+      used[u] = true;
+      if (assign(i + 1)) return true;
+      used[u] = false;
+    }
+    return false;
+  };
+  if (!assign(0)) return false;
+  return used.filter((x) => !x).length >= colorless;
+}
+
+export function attachedUnits(s: GameState, energy: InstanceId[]): EnergyUnit[] {
   return energy.flatMap((id) => unitsOf(s.cards[id]!.card));
 }
 

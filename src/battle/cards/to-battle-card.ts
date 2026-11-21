@@ -122,13 +122,18 @@ export function sameShape(card: Raw, translation: Raw): boolean {
 }
 
 /** Японская карта TCGdex (или пара тайваньской, корейской карты): каталог плюс перевод. */
-async function withTranslation(card: CardDetail, docId: string, options: { check: boolean; printedName?: string; image?: BattleCard['image'] }) {
+async function withTranslation(card: CardDetail, docId: string, options: { check: boolean; textLang: string; printedName?: string; image?: BattleCard['image'] }) {
   const set = setIdOf(card);
   const text = set && card.localId ? await limitlessText(set, card.localId) : null;
   const raw = card as unknown as Raw;
   const english = text?.english && (!options.check || sameShape(raw, text.english)) ? text.english : null;
   const image = options.image ?? tcgdexImage(card.image) ?? (set && card.localId ? limitlessImages({ region: 'jp', set, number: card.localId }) : undefined);
-  return fromCatalogCard(raw, { docId, source: 'tcgdex', ...(options.printedName ? { printedName: options.printedName } : {}), ...(image ? { image } : {}) }, english);
+  const textLang = options.textLang;
+  return fromCatalogCard(
+    raw,
+    { docId, source: 'tcgdex', textLang, ...(options.printedName ? { printedName: options.printedName } : {}), ...(image ? { image } : {}) },
+    english,
+  );
 }
 
 /** Японская карта вне TCGdex: JSON Limitless, если имя под этим кодом и номером совпало с напечатанным. */
@@ -154,7 +159,7 @@ async function korean(docId: string, cardId: string): Promise<BattleCard> {
   const koImage = ko ? tcgdexImage(ko.image) : undefined;
   const ja = await catalogCard(cardId, 'ja');
   if (ja && (!ko || sameShape(ko as unknown as Raw, toLimitlessShape(ja)))) {
-    return withTranslation(ja, docId, { check: true, ...(koName ? { printedName: koName } : {}), ...(koImage ? { image: koImage } : {}) });
+    return withTranslation(ja, docId, { check: true, textLang: 'ja', ...(koName ? { printedName: koName } : {}), ...(koImage ? { image: koImage } : {}) });
   }
   const at = cardId.lastIndexOf('-');
   const set = at > 0 ? cardId.slice(0, at) : '';
@@ -215,10 +220,10 @@ async function build(docId: string, options: BattleCardOptions): Promise<BattleC
   if (tcgdex === 'zh-cn') {
     const englishName = await cnCatalog.englishName(cardId).catch(() => null);
     const image = tcgdexImage(card.image);
-    return fromCatalogCard(card as unknown as Raw, { docId, source: 'cn', englishName, ...(image ? { image } : {}) });
+    return fromCatalogCard(card as unknown as Raw, { docId, source: 'cn', textLang: 'zh-cn', englishName, ...(image ? { image } : {}) });
   }
   // Японский каталог — те же коды и номера, что у Limitless; у остальных изданий сверяется форма карты
-  return withTranslation(card, docId, { check: tcgdex !== 'ja' });
+  return withTranslation(card, docId, { check: tcgdex !== 'ja', textLang: tcgdex });
 }
 
 const memory = new Map<string, Promise<BattleCard>>();

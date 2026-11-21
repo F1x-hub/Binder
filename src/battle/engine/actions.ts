@@ -37,6 +37,7 @@ import {
 } from './core';
 import { abilityEffectFor, attackEffectFor, trainerEffectFor } from './effects/registry';
 import type { AttackContext, CardContext } from './effects/types';
+import { resolveStep } from './effects/steps';
 import { applyManual } from './manual';
 import { applyWeaknessResistance, attachedUnits, canPayAttack, isGxAttack, isOncePerTurn, isVstarText, unitsOf } from './rules';
 import { PLAYERS, other } from './state';
@@ -58,8 +59,6 @@ function setupAction(g: Game, by: PlayerId, action: BattleAction): void {
   const s = g.s;
   const p = s.players[by];
   switch (action.a) {
-    case 'mulligan':
-      reject('Муллиган движок делает сам при раздаче: он обязателен, если в руке нет базового покемона.');
     case 'placeActive': {
       if (p.ready) reject('Вы уже готовы.');
       if (p.active) reject('Активный покемон уже выбран.');
@@ -114,12 +113,13 @@ function maybeStartGame(g: Game): void {
       min: 1,
       max: 1,
     };
+    s.promptStep = null;
     return;
   }
   s.phase = 'play';
-  for (const pl of PLAYERS) {
-    for (const ref of inPlay(s, pl)) moveEvent(g, ref.slot.top, slotZone(ref), slotZone(ref), true);
-  }
+  // Покемоны переворачиваются лицом вверх на своих местах.
+  const cards = PLAYERS.flatMap((pl) => inPlay(s, pl).map((ref) => cardView(s, ref.slot.top, slotZone(ref))));
+  g.ev.push({ t: 'reveal', cards });
   log(g, 'Покемоны открыты, партия началась.');
   startTurn(g, s.first!);
   advance(g);
@@ -139,6 +139,8 @@ function choose(g: Game, by: PlayerId, promptId: string, picks: string[]): void 
   if (new Set(picks).size !== picks.length) reject('Один вариант выбран дважды.');
   for (const pick of picks) if (!prompt.options.includes(pick)) reject('Такого варианта нет.');
   s.prompt = null;
+  const step = s.promptStep;
+  s.promptStep = null;
 
   switch (prompt.kind) {
     case 'chooseFirst': {
@@ -165,6 +167,15 @@ function choose(g: Game, by: PlayerId, promptId: string, picks: string[]): void 
       p.bench[i] = null;
       p.active = slot;
       moveEvent(g, slot.top, { kind: 'bench', player: by, slot: i }, { kind: 'active', player: by }, true);
+      advance(g);
+      return;
+    }
+    case 'chooseCards':
+    case 'chooseTarget':
+    case 'chooseOption': {
+      if (!step) throw new Error('choose: у запроса эффекта нет шага');
+      resolveStep(g, by, step, picks);
+      processKnockouts(g);
       advance(g);
       return;
     }
@@ -196,20 +207,24 @@ function evolve(g: Game, by: PlayerId, id: InstanceId, target: InstanceId): void
   const ref = mustOwnSlot(s, target, by);
   if (ref.slot.top !== target) reject('Эволюционировать можно только верхнюю карту покемона.');
   const base = topCard(s, ref.slot);
-  if (!card.evolvesFrom) reject('У карты не указано, из кого она эволюционирует.');
-  if (card.evolvesFrom !== base.name) reject(`${card.name} эволюционирует из ${card.evolvesFrom}, а не из ${base.name}.`);
+  if (!card.evolvesFrom && !card.evolvesFromPrinted) reject('У карты не указано, из кого она эволюционирует.');
+  // Эволюция сверяется по английскому и по напечатанному имени: у японских карт без перевода
+  // известно только напечатанное.
+  const from = [card.evolvesFrom, card.evolvesFromPrinted].filter((x): x is string => !!x);
+  const names = [base.name, base.printedName].filter((x): x is string => !!x);
+  if (!from.some((f) => names.includes(f))) reject(`${card.name} эволюционирует из ${from[0]}, а не из ${base.name}.`);
   if (s.players[by].turnsTaken <= 1) reject('В свой первый ход эволюционировать нельзя.');
   if (ref.slot.playedTurn >= s.turn) reject('Этот покемон вышел в игру или эволюционировал в этом ходу.');
   takeFromHand(g, by, id);
   // Эволюция снимает особые состояния и эффекты атак (книга, с. 11).
   clearConditions(g, ref);
   const sl = ref.slot;
-  const from = sl.top;
-  sl.under.push(from);
+  const prev = sl.top;
+  sl.under.push(prev);
   sl.top = id;
   sl.playedTurn = s.turn;
   sl.abilitiesUsed = [];
-  g.ev.push({ t: 'evolve', from, to: cardView(s, id, slotZone(ref)) });
+  g.ev.push({ t: 'evolve', from: prev, to: cardView(s, id, slotZone(ref)) });
 }
 
 function attachEnergy(g: Game, by: PlayerId, id: InstanceId, target: InstanceId): void {
@@ -234,6 +249,8 @@ function playTrainer(g: Game, by: PlayerId, id: InstanceId, targets: InstanceId[
   mustBeInHand(g, by, id);
   const card = cardOf(s, id);
   if (card.category !== 'Trainer') reject('Это не карта тренера.');
+  const tool = card.trainerType === 'Tool' || card.trainerType === 'Technical Machine';
+  if (!tool && targets?.length) reject('Цели этой карты выбираются после розыгрыша.');
   const effect = trainerEffectFor(card);
   const ctx = cardCtx(g, by, id, targets);
   const why = effect?.validate?.(ctx);
@@ -470,7 +487,6 @@ export function playAction(g: Game, by: PlayerId, action: BattleAction): void {
     case 'endTurn':
       endTurn(g);
       return;
-    case 'mulligan':
     case 'placeActive':
     case 'placeBench':
     case 'ready':

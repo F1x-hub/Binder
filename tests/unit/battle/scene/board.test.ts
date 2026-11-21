@@ -3,6 +3,14 @@ import type { BattleEvent } from '@/battle/contract';
 import { applyEvent, applyEvents, emptyBoard } from '@/battle/scene/board';
 import { DEMO_STEPS, INTRO_EVENTS, finisherEvents } from '@/battle/demo/script';
 
+/** Раздача с временными ID, как у демо: модель переименовывает их по первому `move`. */
+const deal = (player: 'p1' | 'p2'): BattleEvent => ({
+  t: 'setupDeal',
+  player,
+  hand: Array.from({ length: 7 }, (_, i) => ({ id: `anon:${player}:h${i}`, zone: { kind: 'hand' as const, player } })),
+  prizes: Array.from({ length: 6 }, (_, slot) => ({ id: `anon:${player}:p${slot}`, zone: { kind: 'prize' as const, player, slot } })),
+});
+
 const allDemoEvents = (): BattleEvent[] => [
   ...INTRO_EVENTS,
   ...DEMO_STEPS.flatMap((s) => (s.kind === 'events' ? s.events : [])),
@@ -11,7 +19,7 @@ const allDemoEvents = (): BattleEvent[] => [
 
 describe('модель стола', () => {
   it('раздача кладёт 6 призов и 7 карт в руку, колода худеет на 13', () => {
-    const b = applyEvent(emptyBoard(), { t: 'setupDeal', player: 'p1', hand: 7, prizes: 6 });
+    const b = applyEvent(emptyBoard(), deal('p1'));
     expect(b.players.p1.hand).toHaveLength(7);
     expect(b.players.p1.prizes.every(Boolean)).toBe(true);
     expect(b.players.p1.deck).toBe(60 - 13);
@@ -19,7 +27,7 @@ describe('модель стола', () => {
   });
 
   it('move с настоящим ID забирает временную карту из руки, а не создаёт новую', () => {
-    let b = applyEvent(emptyBoard(), { t: 'setupDeal', player: 'p1', hand: 7, prizes: 6 });
+    let b = applyEvent(emptyBoard(), deal('p1'));
     b = applyEvent(b, {
       t: 'move',
       card: { id: 'a1', docId: 'sv03.5-004', zone: { kind: 'hand', player: 'p1' } },
@@ -34,7 +42,7 @@ describe('модель стола', () => {
   });
 
   it('не меняет прежнее состояние', () => {
-    const a = applyEvent(emptyBoard(), { t: 'setupDeal', player: 'p1', hand: 7, prizes: 6 });
+    const a = applyEvent(emptyBoard(), deal('p1'));
     const snapshot = JSON.stringify(a);
     applyEvent(a, { t: 'move', card: { id: 'x', zone: { kind: 'hand', player: 'p1' } }, from: { kind: 'hand', player: 'p1' }, to: { kind: 'discard', player: 'p1' }, reveal: true });
     expect(JSON.stringify(a)).toBe(snapshot);

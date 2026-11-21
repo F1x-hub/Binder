@@ -1,0 +1,1693 @@
+{
+ "sv03-026": {
+  "category": "Pokemon",
+  "id": "sv03-026",
+  "illustrator": "DOM",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/026",
+  "localId": "026",
+  "name": "Charmander",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   4
+  ],
+  "hp": 60,
+  "types": [
+   "Fire"
+  ],
+  "description": "From the time it is born, a flame burns at the tip of its tail. Its life would end if the flame were to go out.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fire"
+    ],
+    "name": "Heat Tackle",
+    "effect": "This Pokémon also does 10 damage to itself.",
+    "damage": 30
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T08:26:31+01:00"
+ },
+ "sv03.5-005": {
+  "category": "Pokemon",
+  "id": "sv03.5-005",
+  "illustrator": "GIDORA",
+  "image": "https://assets.tcgdex.net/en/sv/sv03.5/005",
+  "localId": "005",
+  "name": "Charmeleon",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 165,
+    "total": 207
+   },
+   "id": "sv03.5",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03.5/logo",
+   "name": "151",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03.5/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   5
+  ],
+  "hp": 100,
+  "types": [
+   "Fire"
+  ],
+  "evolveFrom": "Charmander",
+  "description": "If it becomes agitated during battle, it spouts intense flames, incinerating its surroundings.",
+  "stage": "Stage1",
+  "attacks": [
+   {
+    "cost": [
+     "Fire"
+    ],
+    "name": "Combustion",
+    "damage": 20
+   },
+   {
+    "cost": [
+     "Fire",
+     "Fire",
+     "Fire"
+    ],
+    "name": "Fire Blast",
+    "effect": "Discard an Energy from this Pokémon.",
+    "damage": 90
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-14T19:11:56+01:00"
+ },
+ "sv03.5-006": {
+  "category": "Pokemon",
+  "id": "sv03.5-006",
+  "illustrator": "PLANETA Mochizuki",
+  "image": "https://assets.tcgdex.net/en/sv/sv03.5/006",
+  "localId": "006",
+  "name": "Charizard ex",
+  "rarity": "Double rare",
+  "set": {
+   "cardCount": {
+    "official": 165,
+    "total": 207
+   },
+   "id": "sv03.5",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03.5/logo",
+   "name": "151",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03.5/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "dexId": [
+   6
+  ],
+  "hp": 330,
+  "types": [
+   "Fire"
+  ],
+  "evolveFrom": "Charmeleon",
+  "stage": "Stage2",
+  "suffix": "ex",
+  "attacks": [
+   {
+    "cost": [
+     "Fire"
+    ],
+    "name": "Brave Wing",
+    "effect": "If this Pokémon has any damage counters on it, this attack does 100 more damage.",
+    "damage": "60+"
+   },
+   {
+    "cost": [
+     "Fire",
+     "Fire",
+     "Fire",
+     "Fire"
+    ],
+    "name": "Explosive Vortex",
+    "effect": "Discard 3 Energy from this Pokémon.",
+    "damage": 330
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-05-13T16:42:54+01:00"
+ },
+ "sv03-162": {
+  "category": "Pokemon",
+  "id": "sv03-162",
+  "illustrator": "Naoyo Kimura",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/162",
+  "localId": "162",
+  "name": "Pidgey",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   16
+  ],
+  "hp": 60,
+  "types": [
+   "Colorless"
+  ],
+  "description": "It is docile and prefers to avoid conflict. If disturbed, however, it can ferociously strike back.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless"
+    ],
+    "name": "Gust",
+    "damage": 20
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "resistances": [
+   {
+    "type": "Fighting",
+    "value": "-30"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T08:26:31+01:00"
+ },
+ "sv03-163": {
+  "category": "Pokemon",
+  "id": "sv03-163",
+  "illustrator": "Kariya",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/163",
+  "localId": "163",
+  "name": "Pidgeotto",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   17
+  ],
+  "hp": 90,
+  "types": [
+   "Colorless"
+  ],
+  "evolveFrom": "Pidgey",
+  "description": "Very protective of its sprawling territorial area, this Pokémon will fiercely peck at any intruder.",
+  "stage": "Stage1",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless",
+     "Colorless"
+    ],
+    "name": "Wing Attack",
+    "damage": 40
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "resistances": [
+   {
+    "type": "Fighting",
+    "value": "-30"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T08:26:31+01:00"
+ },
+ "sv03-164": {
+  "category": "Pokemon",
+  "id": "sv03-164",
+  "illustrator": "takuyoa",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/164",
+  "localId": "164",
+  "name": "Pidgeot ex",
+  "rarity": "Double rare",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "dexId": [
+   18
+  ],
+  "hp": 280,
+  "types": [
+   "Colorless"
+  ],
+  "evolveFrom": "Pidgeotto",
+  "stage": "Stage2",
+  "suffix": "ex",
+  "abilities": [
+   {
+    "type": "Ability",
+    "name": "Quick Search",
+    "effect": "Once during your turn, you may search your deck for a card and put it into your hand. Then, shuffle your deck. You can't use more than 1 Quick Search Ability each turn."
+   }
+  ],
+  "attacks": [
+   {
+    "cost": [
+     "Colorless",
+     "Colorless"
+    ],
+    "name": "Blustery Wind",
+    "effect": "You may discard a Stadium in play.",
+    "damage": 120
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Lightning",
+    "value": "×2"
+   }
+  ],
+  "resistances": [
+   {
+    "type": "Fighting",
+    "value": "-30"
+   }
+  ],
+  "retreat": 0,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-18T18:15:57+01:00"
+ },
+ "me01-104": {
+  "category": "Pokemon",
+  "id": "me01-104",
+  "illustrator": "5ban Graphics",
+  "image": "https://assets.tcgdex.net/en/me/me01/104",
+  "localId": "104",
+  "name": "Mega Kangaskhan ex",
+  "rarity": "Double rare",
+  "set": {
+   "cardCount": {
+    "official": 132,
+    "total": 188
+   },
+   "id": "me01",
+   "logo": "https://assets.tcgdex.net/en/me/me01/logo",
+   "name": "Mega Evolution",
+   "symbol": "https://assets.tcgdex.net/univ/me/me01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "dexId": [
+   115
+  ],
+  "hp": 300,
+  "types": [
+   "Colorless"
+  ],
+  "stage": "Basic",
+  "suffix": "ex",
+  "abilities": [
+   {
+    "type": "Ability",
+    "name": "Run Errand",
+    "effect": "Once during your turn, if this Pokémon is in the Active Spot, you may use this Ability. Draw 2 cards. You can't use more than 1 Run Errand Ability each turn."
+   }
+  ],
+  "attacks": [
+   {
+    "cost": [
+     "Colorless",
+     "Colorless",
+     "Colorless"
+    ],
+    "name": "Rapid-Fire Combo",
+    "effect": "Flip a coin until you get tails. This attack does 50 more damage for each heads.",
+    "damage": "200+"
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "retreat": 3,
+  "regulationMark": "I",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-06-14T19:07:08+01:00"
+ },
+ "sv03-031": {
+  "category": "Pokemon",
+  "id": "sv03-031",
+  "illustrator": "Mizue",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/031",
+  "localId": "031",
+  "name": "Numel",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   322
+  ],
+  "hp": 90,
+  "types": [
+   "Fire"
+  ],
+  "description": "Magma of almost 2,200 degrees Fahrenheit courses through its body. When it grows cold, the magma hardens and slows it.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fire",
+     "Colorless"
+    ],
+    "name": "Hot Magma",
+    "effect": "Your opponent's Active Pokémon is now Burned.",
+    "damage": 20
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "retreat": 3,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T08:26:31+01:00"
+ },
+ "sv03-028": {
+  "category": "Pokemon",
+  "id": "sv03-028",
+  "illustrator": "0313",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/028",
+  "localId": "028",
+  "name": "Vulpix",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   37
+  ],
+  "hp": 60,
+  "types": [
+   "Fire"
+  ],
+  "description": "As each tail grows, its fur becomes more lustrous. When held, it feels slightly warm.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fire"
+    ],
+    "name": "Combustion",
+    "damage": 10
+   },
+   {
+    "cost": [
+     "Fire",
+     "Fire"
+    ],
+    "name": "Confuse Ray",
+    "effect": "Your opponent's Active Pokémon is now Confused.",
+    "damage": 20
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Water",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T08:26:31+01:00"
+ },
+ "sv02-160": {
+  "category": "Pokemon",
+  "id": "sv02-160",
+  "illustrator": "Shigenori Negishi",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/160",
+  "localId": "160",
+  "name": "Slakoth",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   287
+  ],
+  "hp": 70,
+  "types": [
+   "Colorless"
+  ],
+  "description": "It sleeps for 20 hours every day. Making drowsy those that see it is one of its abilities.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless",
+     "Colorless"
+    ],
+    "name": "Yawn",
+    "effect": "Your opponent's Active Pokémon is now Asleep."
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fighting",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T17:20:10+01:00"
+ },
+ "sv03.5-001": {
+  "category": "Pokemon",
+  "id": "sv03.5-001",
+  "illustrator": "Yuu Nishida",
+  "image": "https://assets.tcgdex.net/en/sv/sv03.5/001",
+  "localId": "001",
+  "name": "Bulbasaur",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 165,
+    "total": 207
+   },
+   "id": "sv03.5",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03.5/logo",
+   "name": "151",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03.5/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   1
+  ],
+  "hp": 70,
+  "types": [
+   "Grass"
+  ],
+  "description": "While it is young, it uses the nutrients that are stored in the seed on its back in order to grow.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Grass",
+     "Colorless"
+    ],
+    "name": "Leech Seed",
+    "effect": "Heal 20 damage from this Pokémon.",
+    "damage": 20
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-14T19:11:56+01:00"
+ },
+ "sv03.5-002": {
+  "category": "Pokemon",
+  "id": "sv03.5-002",
+  "illustrator": "Yuu Nishida",
+  "image": "https://assets.tcgdex.net/en/sv/sv03.5/002",
+  "localId": "002",
+  "name": "Ivysaur",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 165,
+    "total": 207
+   },
+   "id": "sv03.5",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03.5/logo",
+   "name": "151",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03.5/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   2
+  ],
+  "hp": 100,
+  "types": [
+   "Grass"
+  ],
+  "evolveFrom": "Bulbasaur",
+  "description": "Exposure to sunlight adds to its strength. Sunlight also makes the bud on its back grow larger.",
+  "stage": "Stage1",
+  "attacks": [
+   {
+    "cost": [
+     "Grass",
+     "Colorless"
+    ],
+    "name": "Leech Seed",
+    "effect": "Heal 20 damage from this Pokémon.",
+    "damage": 30
+   },
+   {
+    "cost": [
+     "Grass",
+     "Grass",
+     "Colorless"
+    ],
+    "name": "Vine Whip",
+    "damage": 80
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 3,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-14T19:11:56+01:00"
+ },
+ "me01-003": {
+  "category": "Pokemon",
+  "id": "me01-003",
+  "illustrator": "5ban Graphics",
+  "image": "https://assets.tcgdex.net/en/me/me01/003",
+  "localId": "003",
+  "name": "Mega Venusaur ex",
+  "rarity": "Double rare",
+  "set": {
+   "cardCount": {
+    "official": 132,
+    "total": 188
+   },
+   "id": "me01",
+   "logo": "https://assets.tcgdex.net/en/me/me01/logo",
+   "name": "Mega Evolution",
+   "symbol": "https://assets.tcgdex.net/univ/me/me01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "dexId": [
+   3
+  ],
+  "hp": 380,
+  "types": [
+   "Grass"
+  ],
+  "evolveFrom": "Ivysaur",
+  "stage": "Stage2",
+  "suffix": "ex",
+  "abilities": [
+   {
+    "type": "Ability",
+    "name": "Solar Transfer",
+    "effect": "As often as you like during your turn, you may use this Ability. Move a Basic {G} Energy from 1 of your Pokémon to another of your Pokémon."
+   }
+  ],
+  "attacks": [
+   {
+    "cost": [
+     "Grass",
+     "Grass",
+     "Grass",
+     "Grass"
+    ],
+    "name": "Jungle Dump",
+    "effect": "Heal 30 damage from this Pokémon.",
+    "damage": 240
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 4,
+  "regulationMark": "I",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-06-14T19:07:08+01:00"
+ },
+ "sv01-113": {
+  "category": "Pokemon",
+  "id": "sv01-113",
+  "illustrator": "chibi",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/113",
+  "localId": "113",
+  "name": "Riolu",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   447
+  ],
+  "hp": 70,
+  "types": [
+   "Fighting"
+  ],
+  "description": "They communicate with one another using their auras. They are able to run all through the night.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fighting"
+    ],
+    "name": "Punch",
+    "damage": 10
+   },
+   {
+    "cost": [
+     "Fighting",
+     "Colorless"
+    ],
+    "name": "Reckless Charge",
+    "effect": "This Pokémon also does 20 damage to itself.",
+    "damage": 50
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Psychic",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 702409,
+   "tcgplayer": 488002
+  }
+ },
+ "me01-077": {
+  "category": "Pokemon",
+  "id": "me01-077",
+  "illustrator": "5ban Graphics",
+  "image": "https://assets.tcgdex.net/en/me/me01/077",
+  "localId": "077",
+  "name": "Mega Lucario ex",
+  "rarity": "Double rare",
+  "set": {
+   "cardCount": {
+    "official": 132,
+    "total": 188
+   },
+   "id": "me01",
+   "logo": "https://assets.tcgdex.net/en/me/me01/logo",
+   "name": "Mega Evolution",
+   "symbol": "https://assets.tcgdex.net/univ/me/me01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "dexId": [
+   448
+  ],
+  "hp": 340,
+  "types": [
+   "Fighting"
+  ],
+  "evolveFrom": "Riolu",
+  "stage": "Stage1",
+  "suffix": "ex",
+  "attacks": [
+   {
+    "cost": [
+     "Fighting"
+    ],
+    "name": "Aura Jab",
+    "effect": "Attach up to 3 Basic {F} Energy cards from your discard pile to your Benched Pokémon in any way you like.",
+    "damage": 130
+   },
+   {
+    "cost": [
+     "Fighting",
+     "Fighting"
+    ],
+    "name": "Mega Brave",
+    "effect": "During your next turn, this Pokémon can't use Mega Brave.",
+    "damage": 270
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Psychic",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "I",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-06-14T19:07:08+01:00"
+ },
+ "sv02-114": {
+  "category": "Pokemon",
+  "id": "sv02-114",
+  "illustrator": "kawayoo",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/114",
+  "localId": "114",
+  "name": "Croagunk",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   453
+  ],
+  "hp": 70,
+  "types": [
+   "Fighting"
+  ],
+  "description": "Inflating its poison sacs, it fills the area with an odd sound and hits flinching opponents with a poison jab.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fighting"
+    ],
+    "name": "Poison Sting",
+    "effect": "Your opponent's Active Pokémon is now Poisoned.",
+    "damage": 10
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Psychic",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T17:20:10+01:00"
+ },
+ "sv01-017": {
+  "category": "Pokemon",
+  "id": "sv01-017",
+  "illustrator": "Pani Kobayashi",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/017",
+  "localId": "017",
+  "name": "Tarountula",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   917
+  ],
+  "hp": 40,
+  "types": [
+   "Grass"
+  ],
+  "description": "The thread it secretes from its rear is as strong as wire. The secret behind the thread's strength is the topic of ongoing research.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Grass",
+     "Colorless"
+    ],
+    "name": "String Shot",
+    "effect": "Flip a coin. If heads, your opponent's Active Pokémon is now Paralyzed.",
+    "damage": 20
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 702313,
+   "tcgplayer": 487854
+  }
+ },
+ "sv06-024": {
+  "category": "Pokemon",
+  "id": "sv06-024",
+  "illustrator": "Sanosuke Sakuma",
+  "image": "https://assets.tcgdex.net/en/sv/sv06/024",
+  "localId": "024",
+  "name": "Teal Mask Ogerpon",
+  "rarity": "Rare",
+  "set": {
+   "cardCount": {
+    "official": 167,
+    "total": 226
+   },
+   "id": "sv06",
+   "logo": "https://assets.tcgdex.net/en/sv/sv06/logo",
+   "name": "Twilight Masquerade",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv06/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   1017
+  ],
+  "hp": 110,
+  "types": [
+   "Grass"
+  ],
+  "description": "This mischief-loving Pokémon is full of curiosity. It battles by drawing out the type-based energy contained within its masks.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Colorless"
+    ],
+    "name": "Mountain Stroll",
+    "effect": "Search your deck for up to 2 Basic Energy cards, reveal them, and put them into your hand. Then, shuffle your deck."
+   },
+   {
+    "cost": [
+     "Grass",
+     "Colorless"
+    ],
+    "name": "Ogre Comeback",
+    "effect": "This attack does 20 more damage for each of your opponent's Benched Pokémon.",
+    "damage": "20+"
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "H",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-08-20T00:53:54Z"
+ },
+ "me01-081": {
+  "category": "Pokemon",
+  "id": "me01-081",
+  "illustrator": "Hitoshi Ariga",
+  "image": "https://assets.tcgdex.net/en/me/me01/081",
+  "localId": "081",
+  "name": "Stonjourner",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 132,
+    "total": 188
+   },
+   "id": "me01",
+   "logo": "https://assets.tcgdex.net/en/me/me01/logo",
+   "name": "Mega Evolution",
+   "symbol": "https://assets.tcgdex.net/univ/me/me01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   874
+  ],
+  "hp": 130,
+  "types": [
+   "Fighting"
+  ],
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Fighting"
+    ],
+    "name": "Stony Kick",
+    "effect": "This attack also does 20 damage to 1 of your opponent's Benched Pokémon. (Don't apply Weakness and Resistance for Benched Pokémon.)",
+    "damage": 20
+   },
+   {
+    "cost": [
+     "Fighting",
+     "Fighting",
+     "Colorless"
+    ],
+    "name": "Boundless Power",
+    "effect": "During your next turn, this Pokémon can't use attacks.",
+    "damage": 140
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Grass",
+    "value": "×2"
+   }
+  ],
+  "retreat": 2,
+  "regulationMark": "I",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-06-14T19:07:08+01:00"
+ },
+ "sv04.5-004": {
+  "category": "Pokemon",
+  "id": "sv04.5-004",
+  "illustrator": "Shin Nagasawa",
+  "image": "https://assets.tcgdex.net/en/sv/sv04.5/004",
+  "localId": "004",
+  "name": "Toedscool",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 91,
+    "total": 245
+   },
+   "id": "sv04.5",
+   "logo": "https://assets.tcgdex.net/en/sv/sv04.5/logo",
+   "name": "Paldean Fates",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv04.5/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "dexId": [
+   948
+  ],
+  "hp": 50,
+  "types": [
+   "Grass"
+  ],
+  "description": "Though it looks like Tentacool, Toedscool is a completely different species. Its legs may be thin, but it can run at a speed of 30 mph.",
+  "stage": "Basic",
+  "attacks": [
+   {
+    "cost": [
+     "Grass"
+    ],
+    "name": "Furious Kicks",
+    "effect": "Flip 3 coins. This attack does 10 damage for each heads.",
+    "damage": "10×"
+   }
+  ],
+  "weaknesses": [
+   {
+    "type": "Fire",
+    "value": "×2"
+   }
+  ],
+  "retreat": 1,
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-16T13:04:55+01:00"
+ },
+ "sv01-181": {
+  "category": "Trainer",
+  "id": "sv01-181",
+  "illustrator": "Toyste Beach",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/181",
+  "localId": "181",
+  "name": "Nest Ball",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck.",
+  "trainerType": "Item",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 702477,
+   "tcgplayer": 488087
+  }
+ },
+ "sv01-188": {
+  "category": "Trainer",
+  "id": "sv01-188",
+  "illustrator": "Ayaka Yoshida",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/188",
+  "localId": "188",
+  "name": "Potion",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Heal 30 damage from 1 of your Pokémon.",
+  "trainerType": "Item",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 702484,
+   "tcgplayer": 488094
+  }
+ },
+ "sv01-194": {
+  "category": "Trainer",
+  "id": "sv01-194",
+  "illustrator": "Studio Bora Inc.",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/194",
+  "localId": "194",
+  "name": "Switch",
+  "rarity": "Common",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Switch your Active Pokémon with 1 of your Benched Pokémon.",
+  "trainerType": "Item",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 702490,
+   "tcgplayer": 488102
+  }
+ },
+ "sv01-189": {
+  "category": "Trainer",
+  "id": "sv01-189",
+  "illustrator": "kirisAki",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/189",
+  "localId": "189",
+  "name": "Professor's Research",
+  "rarity": "Rare",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Discard your hand and draw 7 cards.",
+  "trainerType": "Supporter",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T01:44:01+01:00",
+  "thirdParty": {
+   "cardmarket": 689768,
+   "tcgplayer": 475423
+  }
+ },
+ "sv02-172": {
+  "category": "Trainer",
+  "id": "sv02-172",
+  "illustrator": "NC Empire",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/172",
+  "localId": "172",
+  "name": "Boss's Orders",
+  "rarity": "Rare",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Switch in 1 of your opponent's Benched Pokémon to the Active Spot.",
+  "trainerType": "Supporter",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T17:20:10+01:00"
+ },
+ "sv02-173": {
+  "category": "Trainer",
+  "id": "sv02-173",
+  "illustrator": "Toyste Beach",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/173",
+  "localId": "173",
+  "name": "Bravery Charm",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "The Basic Pokémon this card is attached to gets +50 HP.",
+  "trainerType": "Tool",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-08-20T17:20:10+01:00"
+ },
+ "sv02-171": {
+  "category": "Trainer",
+  "id": "sv02-171",
+  "illustrator": "Oswaldo KATO",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/171",
+  "localId": "171",
+  "name": "Artazon",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "cameoDexIds": [
+   192
+  ],
+  "effect": "Once during each player's turn, that player may search their deck for a Basic Pokémon that doesn't have a Rule Box and put it onto their Bench. Then, that player shuffles their deck. (Pokémon ex, Pokémon V, etc. have Rule Boxes.)",
+  "trainerType": "Stadium",
+  "regulationMark": "G",
+  "legal": {
+   "standard": false,
+   "expanded": true
+  },
+  "updated": "2026-09-30T09:41:20+01:00"
+ },
+ "sv06-153": {
+  "category": "Trainer",
+  "id": "sv06-153",
+  "illustrator": "AYUMI ODASHIMA",
+  "image": "https://assets.tcgdex.net/en/sv/sv06/153",
+  "localId": "153",
+  "name": "Jamming Tower",
+  "rarity": "Uncommon",
+  "set": {
+   "cardCount": {
+    "official": 167,
+    "total": 226
+   },
+   "id": "sv06",
+   "logo": "https://assets.tcgdex.net/en/sv/sv06/logo",
+   "name": "Twilight Masquerade",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv06/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": false,
+   "normal": true,
+   "reverse": true,
+   "wPromo": false
+  },
+  "effect": "Pokémon Tools attached to each Pokémon (both yours and your opponent's) have no effect.",
+  "trainerType": "Stadium",
+  "regulationMark": "H",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-08-20T00:53:54Z"
+ },
+ "sv03-230": {
+  "category": "Energy",
+  "id": "sv03-230",
+  "image": "https://assets.tcgdex.net/en/sv/sv03/230",
+  "localId": "230",
+  "name": "Basic Fire Energy",
+  "rarity": "Hyper rare",
+  "set": {
+   "cardCount": {
+    "official": 197,
+    "total": 230
+   },
+   "id": "sv03",
+   "logo": "https://assets.tcgdex.net/en/sv/sv03/logo",
+   "name": "Obsidian Flames",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv03/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "types": [
+   "Fire"
+  ],
+  "energyType": "Normal",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-05-12T21:27:25+01:00"
+ },
+ "sv02-278": {
+  "category": "Energy",
+  "id": "sv02-278",
+  "image": "https://assets.tcgdex.net/en/sv/sv02/278",
+  "localId": "278",
+  "name": "Basic Grass Energy",
+  "rarity": "Hyper rare",
+  "set": {
+   "cardCount": {
+    "official": 193,
+    "total": 279
+   },
+   "id": "sv02",
+   "logo": "https://assets.tcgdex.net/en/sv/sv02/logo",
+   "name": "Paldea Evolved",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv02/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "types": [
+   "Grass"
+  ],
+  "energyType": "Normal",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-06-08T12:42:35Z"
+ },
+ "sv01-258": {
+  "category": "Energy",
+  "id": "sv01-258",
+  "image": "https://assets.tcgdex.net/en/sv/sv01/258",
+  "localId": "258",
+  "name": "Basic Fighting Energy",
+  "rarity": "Hyper rare",
+  "set": {
+   "cardCount": {
+    "official": 198,
+    "total": 258
+   },
+   "id": "sv01",
+   "logo": "https://assets.tcgdex.net/en/sv/sv01/logo",
+   "name": "Scarlet & Violet",
+   "symbol": "https://assets.tcgdex.net/univ/sv/sv01/symbol"
+  },
+  "variants": {
+   "firstEdition": false,
+   "holo": true,
+   "normal": false,
+   "reverse": false,
+   "wPromo": false
+  },
+  "types": [
+   "Fighting"
+  ],
+  "energyType": "Normal",
+  "legal": {
+   "standard": true,
+   "expanded": true
+  },
+  "updated": "2026-07-14T08:06:43Z",
+  "thirdParty": {
+   "cardmarket": 702554,
+   "tcgplayer": 490294
+  }
+ }
+}

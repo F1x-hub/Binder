@@ -38,7 +38,8 @@ export function energiesOf(board: Board, book: CardBook, id: InstanceId | null |
     const z = board.cards[sub]?.zone;
     if (z?.kind !== 'attached' || z.as !== 'energy') continue;
     const card = cardOf(board, book, sub);
-    out.push(...(card?.provides?.length ? card.provides : ['Colorless' as const]));
+    // Единица «любой из типов» рисуется первым типом списка
+    for (const unit of card?.provides?.length ? card.provides : ['Colorless' as const]) out.push(Array.isArray(unit) ? (unit[0] ?? 'Colorless') : unit);
   }
   return out;
 }

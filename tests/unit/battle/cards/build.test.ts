@@ -182,11 +182,11 @@ describe('китайская карта КНР из выгрузки офици�
 });
 
 describe('карта без данных', () => {
-  it('категория по имени: базовая энергия, ACE SPEC, иначе покемон', () => {
+  it('категория по имени: базовая энергия, ACE SPEC, иначе неизвестна (null)', () => {
     expect(guessCategory('Fire Energy')).toBe('Energy');
     expect(guessCategory('基本炎エネルギー')).toBe('Energy');
     expect(guessCategory('Prime Catcher')).toBe('Trainer');
-    expect(guessCategory('メガゲンガーex')).toBe('Pokemon');
+    expect(guessCategory('メガゲンガーex')).toBeNull();
   });
 
   it('source none, без атак', () => {
@@ -194,7 +194,7 @@ describe('карта без данных', () => {
       docId: 'x-ko-SV2A-94',
       name: 'Charizard ex',
       printedName: '리자몽ex',
-      category: 'Pokemon',
+      category: null,
       source: 'none',
     });
   });

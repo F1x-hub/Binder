@@ -6,9 +6,9 @@
  * `applyEvent`, без three.js и React: так её можно гонять в тестах и перематывать партию
  * на конец («только итог»), не проигрывая анимаций.
  *
- * Контракт не даёт ID карт при раздаче (`setupDeal` несёт только числа), поэтому розданные
- * карты получают временные ID `anon:…`. Когда событие `move` называет настоящий ID карты,
- * которой модель ещё не знает, модель берёт временную карту из зоны `from` и переименовывает.
+ * Раздача (`setupDeal`) называет ID карт руки и призов. Если событие `move` называет ID карты,
+ * которой модель ещё не знает, а в зоне `from` лежит временная карта `anon:…` (так раздаёт
+ * демо), модель берёт её и переименовывает.
  */
 import type { BattleEvent, InstanceId, PlayerId, SpecialCondition, Zone } from '../contract';
 
@@ -94,22 +94,26 @@ export function applyEvent(prev: Board, ev: BattleEvent): Board {
   switch (ev.t) {
     case 'setupDeal': {
       const p = b.players[ev.player];
-      for (let i = 0; i < ev.prizes; i++) {
-        const id = newAnon(b, ev.player);
-        const slot = p.prizes.findIndex((x) => x === null);
-        if (slot < 0) break;
-        p.prizes[slot] = id;
-        b.cards[id] = { id, zone: { kind: 'prize', player: ev.player, slot } };
+      for (const c of ev.prizes) {
+        const slot = c.zone.kind === 'prize' ? c.zone.slot : p.prizes.findIndex((x) => x === null);
+        if (slot < 0 || p.prizes[slot]) continue;
+        p.prizes[slot] = c.id;
+        b.cards[c.id] = { id: c.id, ...(c.docId ? { docId: c.docId } : {}), zone: { kind: 'prize', player: ev.player, slot } };
         p.deck--;
       }
-      for (let i = 0; i < ev.hand; i++) {
-        const id = newAnon(b, ev.player);
-        p.hand.push(id);
-        b.cards[id] = { id, zone: { kind: 'hand', player: ev.player } };
+      for (const c of ev.hand) {
+        p.hand.push(c.id);
+        b.cards[c.id] = { id: c.id, ...(c.docId ? { docId: c.docId } : {}), zone: { kind: 'hand', player: ev.player } };
         p.deck--;
       }
       break;
     }
+    case 'reveal':
+      for (const c of ev.cards) {
+        const known = b.cards[c.id];
+        if (known && c.docId) known.docId = c.docId;
+      }
+      break;
     case 'coinFlip':
       b.lastCoin = { player: ev.player, heads: ev.heads };
       break;
@@ -182,9 +186,9 @@ export function applyEvent(prev: Board, ev: BattleEvent): Board {
       if (!b.knockedOut.includes(ev.target)) b.knockedOut.push(ev.target);
       break;
     case 'takePrize':
-      // Только объявление и счёт: сами карты призов едут в руку событиями `move`
-      // (контракт не говорит, какие это карты; см. отчёт о правках контракта).
-      b.players[ev.player].prizesTaken += ev.count;
+      // Объявление и счёт: сами карты призов едут в руку следующими событиями `move`.
+      b.players[ev.player].prizesTaken += ev.cards.length;
+      for (const c of ev.cards) if (c.docId && b.cards[c.id]) b.cards[c.id]!.docId = c.docId;
       break;
     case 'useAbility':
     case 'attack':
@@ -214,10 +218,6 @@ export function ownerOf(zone: Zone, board: Board): PlayerId | null {
 function attachedKind(b: Board, id: InstanceId): 'energy' | 'tool' | 'evolution' {
   const z = b.cards[id]?.zone;
   return z?.kind === 'attached' ? z.as : 'energy';
-}
-
-function newAnon(b: Board, player: PlayerId): InstanceId {
-  return `anon:${player}:${b.anon++}`;
 }
 
 /**

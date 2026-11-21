@@ -592,7 +592,9 @@ export class BattleScene {
       case 'knockout':
         return this.programKnockout(ev.target, reduced);
       case 'takePrize':
-        return this.programPrize(ev.player, ev.count, prev, reduced);
+        return this.programPrize(ev.cards.map((c) => c.id), reduced);
+      case 'reveal':
+        return this.programMove(ev.cards.map((c) => c.id), reduced);
       case 'shuffle':
         return reduced ? null : this.programShuffle(ev.player);
       default:
@@ -679,7 +681,8 @@ export class BattleScene {
     const c = this.cards.get(energyId);
     const host = this.cards.get(hostId);
     const docId = this.board.cards[energyId]?.docId;
-    const color = colorOf(this.cardData(docId)?.provides?.[0] ?? 'Colorless');
+    const unit = this.cardData(docId)?.provides?.[0];
+    const color = colorOf((Array.isArray(unit) ? unit[0] : unit) ?? 'Colorless');
     if (c) this.updateFace(c, docId, 'low');
     const from = c ? this.currentTransform(c) : null;
     if (from) {
@@ -1114,8 +1117,7 @@ export class BattleScene {
   }
 
   /** Приз: карта приподнимается и вспыхивает золотом, потом её уносит `move` в руку. */
-  private programPrize(player: PlayerId, count: number, prev: Board, reduced: boolean): Program {
-    const ids = prev.players[player].prizes.filter((x): x is string => !!x).slice(0, count);
+  private programPrize(ids: InstanceId[], reduced: boolean): Program {
     const gold = new THREE.Color(SCENE_COLORS.prizeGlow);
     const items = ids.map((id) => this.cards.get(id)).filter((c): c is CardMesh => !!c);
     const rests = items.map((c) => this.currentTransform(c));
@@ -1460,7 +1462,10 @@ function involved(ev: BattleEvent, prev: Board, next: Board): Set<InstanceId> {
       s.add(ev.target);
       break;
     case 'takePrize':
-      prev.players[ev.player].prizes.filter((x): x is string => !!x).slice(0, ev.count).forEach((x) => s.add(x));
+      ev.cards.forEach((c) => s.add(c.id));
+      break;
+    case 'reveal':
+      ev.cards.forEach((c) => s.add(c.id));
       break;
     case 'setupDeal':
       Object.keys(next.cards)

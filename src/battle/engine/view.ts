@@ -4,7 +4,7 @@
  * рубашкой вверх во время подготовки. Колода — только число карт: порядок ID
  * в колоде выдал бы, где лежит уже виденная карта.
  */
-import type { BattleEvent, CardView, InstanceId, PlayerId, PokemonView, Zone } from '../contract';
+import type { BattleEvent, BoardSnapshot, CardView, InstanceId, PlayerId, PokemonView, Zone } from '../contract';
 import { ownerOf, slotZone, type SlotRef } from './core';
 import { PLAYERS, type GameResult, type GameState, type Prompt, type Slot } from './state';
 
@@ -107,18 +107,52 @@ export function viewFor(s: GameState, viewer: PlayerId): BattleView {
   };
 }
 
+const hidden = (c: CardView): CardView => ({ id: c.id, zone: c.zone });
+
 /**
  * События глазами игрока: у перемещений, которых он не видел (взял соперник,
  * карта ушла в призы), docId убирается. Свою взятую карту игрок видит.
+ * В раздаче свою руку игрок видит, чужую и все призы — нет; взятые призы видит хозяин.
  */
-export function eventsFor(s: GameState, events: BattleEvent[], viewer: PlayerId): BattleEvent[] {
+export function eventsFor(s: GameState, events: BattleEvent[], viewer: PlayerId | 'both'): BattleEvent[] {
+  // 'both' — игра за обоих за одним экраном: обе руки открыты, колоды и призы скрыты.
+  const sees = (pl: PlayerId) => viewer === 'both' || pl === viewer;
   return events.map((e) => {
+    if (e.t === 'setupDeal') {
+      return { ...e, hand: sees(e.player) ? e.hand : e.hand.map(hidden), prizes: e.prizes.map(hidden) };
+    }
+    if (e.t === 'takePrize') return sees(e.player) ? e : { ...e, cards: e.cards.map(hidden) };
     if (e.t !== 'move' || e.reveal) return e;
     const owner = ownerOf(s, e.card.id);
     const touchesOwnHand =
-      owner === viewer && ((e.from.kind === 'hand' && e.from.player === viewer) || (e.to.kind === 'hand' && e.to.player === viewer));
+      sees(owner) && ((e.from.kind === 'hand' && e.from.player === owner) || (e.to.kind === 'hand' && e.to.player === owner));
     if (touchesOwnHand) return e;
-    const card: CardView = { id: e.card.id, zone: e.card.zone };
-    return { ...e, card };
+    return { ...e, card: hidden(e.card) };
   });
+}
+
+/** Снимок стола глазами игрока (контракт `BoardSnapshot`): переподключение и «только итог». */
+export function boardSnapshot(s: GameState, viewer: PlayerId): BoardSnapshot {
+  const v = viewFor(s, viewer);
+  const side = (pl: PlayerId) => {
+    const p = v.players[pl];
+    return {
+      deck: p.deckCount,
+      hand: p.hand,
+      active: p.active,
+      bench: p.bench,
+      prizes: p.prizes,
+      discard: p.discard,
+      lostZone: p.lostZone,
+    };
+  };
+  return {
+    viewer,
+    seq: s.seq,
+    turn: s.turn,
+    current: s.current,
+    players: { p1: side('p1'), p2: side('p2') },
+    stadium: v.stadium,
+    ...(s.result ? { winner: s.result.winner } : {}),
+  };
 }

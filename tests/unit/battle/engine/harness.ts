@@ -7,7 +7,7 @@ import type { BattleAction, BattleCard, BattleEvent, InstanceId, PlayerId } from
 import {
   apply,
   createGame,
-  legalActions,
+  allowedActions,
   type GameConfig,
   type GameState,
   type LoggedAction,
@@ -43,7 +43,7 @@ export class Runner {
   do(by: PlayerId, action: BattleAction): BattleEvent[] {
     const r = must(this.state, by, action);
     this.state = r.state;
-    this.log.push({ by, action });
+    this.log.push({ seq: this.state.seq, by, action });
     this.events.push(...r.events);
     return r.events;
   }
@@ -108,7 +108,7 @@ export function botTurn(r: Runner, bench: number): void {
       r.do(me, { a: 'endTurn' });
       return;
     }
-    const legal = legalActions(s, me);
+    const legal = allowedActions(s, me);
     const pick =
       legal.find((a) => a.a === 'playBasic' && s.players[me].bench.filter(Boolean).length < bench) ??
       legal.find((a) => a.a === 'evolve') ??

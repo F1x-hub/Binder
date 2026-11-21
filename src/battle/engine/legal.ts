@@ -5,7 +5,7 @@
  * У отступления перечисляется по одному способу оплаты на каждого покемона
  * скамейки: какую именно энергию сбросить, игрок выбирает сам.
  */
-import type { BattleAction, InstanceId, PlayerId } from '../contract';
+import type { BattleAction, InstanceId, LegalAction, PlayerId } from '../contract';
 import { inPlay } from './core';
 import { attackEffectFor } from './effects/registry';
 import { apply } from './engine';
@@ -31,8 +31,10 @@ function candidates(s: GameState, player: PlayerId): BattleAction[] {
   if (s.prompt) {
     if (s.prompt.player !== player) return out;
     const { id, options, min, max } = s.prompt;
-    if (min === 1 && max === 1) for (const o of options) out.push({ a: 'choose', promptId: id, picks: [o] });
-    else out.push({ a: 'choose', promptId: id, picks: options.slice(0, Math.max(min, Math.min(max, options.length))) });
+    if (max === 1) {
+      if (min === 0) out.push({ a: 'choose', promptId: id, picks: [] });
+      for (const o of options) out.push({ a: 'choose', promptId: id, picks: [o] });
+    } else out.push({ a: 'choose', promptId: id, picks: options.slice(0, Math.max(min, Math.min(max, options.length))) });
     return out;
   }
   const p = s.players[player];
@@ -48,11 +50,13 @@ function candidates(s: GameState, player: PlayerId): BattleAction[] {
   const mine = inPlay(s, player);
   for (const id of p.hand) {
     out.push({ a: 'playBasic', card: id });
-    out.push({ a: 'playTrainer', card: id });
+    const card = s.cards[id]!.card;
+    const tool = card.trainerType === 'Tool' || card.trainerType === 'Technical Machine';
+    if (!tool) out.push({ a: 'playTrainer', card: id });
     for (const r of mine) {
       out.push({ a: 'evolve', card: id, target: r.slot.top });
       out.push({ a: 'attachEnergy', card: id, target: r.slot.top });
-      out.push({ a: 'playTrainer', card: id, targets: [r.slot.top] });
+      if (tool) out.push({ a: 'playTrainer', card: id, targets: [r.slot.top] });
     }
   }
   for (const r of mine) {
@@ -78,6 +82,18 @@ function candidates(s: GameState, player: PlayerId): BattleAction[] {
   return out;
 }
 
-export function legalActions(s: GameState, player: PlayerId): BattleAction[] {
+/**
+ * Действия игрока с доступностью: недоступное — с причиной по-русски (её даёт сам `apply`).
+ * Интерфейс берёт отсюда, что можно нажать и почему нельзя; ничего не считает сам.
+ */
+export function legalActions(s: GameState, player: PlayerId): LegalAction[] {
+  return candidates(s, player).map((action) => {
+    const r = apply(s, player, action);
+    return r.ok ? { action, ok: true } : { action, ok: false, reason: r.error };
+  });
+}
+
+/** Только допустимые действия (для бота и тестов). */
+export function allowedActions(s: GameState, player: PlayerId): BattleAction[] {
   return candidates(s, player).filter((a) => apply(s, player, a).ok);
 }

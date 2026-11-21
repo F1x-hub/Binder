@@ -16,6 +16,7 @@ import {
   toDiscard,
   type SlotRef,
 } from '../core';
+import { unitMatches, unitsOf } from '../rules';
 import { normalizeEffectText } from './normalize';
 import type { AttackContext, AttackEffect } from './types';
 
@@ -58,8 +59,8 @@ const COND_RE = '(asleep|burned|confused|paralyzed|poisoned)';
 function energyUnits(ctx: AttackContext, ref: SlotRef, type?: EnergyType): number {
   let n = 0;
   for (const id of ref.slot.energy) {
-    const provides = cardOf(ctx.g.s, id).provides ?? [];
-    n += type ? provides.filter((t) => t === type).length : provides.length || 1;
+    const units = unitsOf(cardOf(ctx.g.s, id));
+    n += type ? units.filter((u) => unitMatches(u, type)).length : units.length;
   }
   return n;
 }
@@ -105,7 +106,7 @@ function opponentBenchTarget(ctx: AttackContext): SlotRef | null {
 /** Энергия для сброса: выбранная в `targets`, иначе последняя прикреплённая подходящая. */
 function discardEnergy(ctx: AttackContext, count: number | 'all', type?: EnergyType): void {
   const sl = ctx.attacker.slot;
-  const fits = (id: string) => !type || (cardOf(ctx.g.s, id).provides ?? []).includes(type);
+  const fits = (id: string) => !type || unitsOf(cardOf(ctx.g.s, id)).some((u) => unitMatches(u, type));
   if (count === 'all') {
     for (const id of sl.energy.filter(fits)) toDiscard(ctx.g, id);
     return;

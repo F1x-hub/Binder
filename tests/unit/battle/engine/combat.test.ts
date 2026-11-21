@@ -29,7 +29,7 @@ describe('урон, слабость, сопротивление', () => {
     expect(of(ev, 'attack')[0]).toMatchObject({ name: 'Pika Punch', energy: 'Lightning', targets: [target] });
     expect(of(ev, 'damage')[0]).toMatchObject({ target, amount: 100, weakness: true, resistance: false, hpLeft: 0 });
     expect(of(ev, 'knockout')[0]).toEqual({ t: 'knockout', target });
-    expect(of(ev, 'takePrize')[0]).toEqual({ t: 'takePrize', player: 'p1', count: 1 });
+    expect(of(ev, 'takePrize')[0]).toMatchObject({ t: 'takePrize', player: 'p1', cards: [{ zone: { kind: 'prize', player: 'p1' } }] });
     expect(of(ev, 'gameOver')[0]).toEqual({ t: 'gameOver', winner: 'p1', reason: 'noPokemon' });
     expect(r.state.players.p2.discard).toContain(target);
   });
@@ -88,7 +88,7 @@ describe('урон, слабость, сопротивление', () => {
     benchFromDeck(r.state, 'p2', 'Drowzee');
     charge(r.state, 'p1', 'Lightning Energy', 3);
     const ev = r.do('p1', { a: 'attack', index: 0 });
-    expect(of(ev, 'gameOver')[0]).toEqual({ t: 'gameOver', winner: null, reason: 'suddenDeath' });
+    expect(of(ev, 'gameOver')[0]).toEqual({ t: 'gameOver', winner: null, reason: 'tiebreaker' });
   });
 
   it('отдача по себе может выбить своего — приз берёт соперник', () => {
