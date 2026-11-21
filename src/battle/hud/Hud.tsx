@@ -525,7 +525,7 @@ function Hand({ board, settled, book, me, onZoom }: { board: Board; settled: Boa
               {
                 '--off': off,
                 '--rot': `${off * 3.5}deg`,
-                '--lift': `${off * off * 4}px`,
+                '--lift': `${off * off}px`,
                 zIndex: i,
               } as CSSProperties
             }
