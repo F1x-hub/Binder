@@ -1,0 +1,851 @@
+/*
+ * Интерфейс боя. Свой набор цветов --battle-*, одинаковый во всех темах приложения:
+ * токены тем (--text, --surface…) здесь не используются. Пары «текст — фон» проверяет
+ * tests/unit/battle/scene/hud-contrast.test.ts (не ниже 4.5:1).
+ */
+.root {
+  --battle-bg: #04060a;
+  --battle-panel: #0e1420;
+  --battle-panel-2: #172031;
+  --battle-line: #2c3a52;
+  --battle-text: #eef2f8;
+  --battle-muted: #a3afc3;
+  --battle-accent: #3f97f5;
+  --battle-on-accent: #031024;
+  --battle-mine: #ff9a3c;
+  --battle-danger: #ff6b5e;
+  --battle-on-danger: #1d0503;
+  --battle-hp-good: #3fd772;
+  --battle-hp-mid: #f2c94c;
+  --battle-hp-low: #ff5a4f;
+  --battle-gold: #ffd36b;
+  --battle-focus: #ffd36b;
+  --battle-radius: 12px;
+  --battle-radius-sm: 8px;
+  --battle-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--battle-text);
+  font-family: 'Onest', 'Segoe UI', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+  overflow: hidden;
+  user-select: none;
+}
+
+.root button {
+  font: inherit;
+  color: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.root button:focus-visible,
+.root input:focus-visible {
+  outline: 2px solid var(--battle-focus);
+  outline-offset: 2px;
+}
+
+.root button:disabled {
+  cursor: default;
+}
+
+/* ───────────── Кнопки ───────────── */
+
+.primary,
+.secondary,
+.danger {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--battle-radius-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.primary {
+  background: var(--battle-accent);
+  color: var(--battle-on-accent) !important;
+  border: 1px solid var(--battle-accent);
+  box-shadow: 0 0 18px rgb(63 151 245 / 0.35);
+}
+
+.secondary {
+  background: var(--battle-panel-2);
+  border: 1px solid var(--battle-line);
+}
+
+.secondary:disabled {
+  color: var(--battle-muted);
+  opacity: 0.85;
+}
+
+.danger {
+  background: var(--battle-danger);
+  color: var(--battle-on-danger) !important;
+  border: 1px solid var(--battle-danger);
+}
+
+.iconButton {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: rgb(14 20 32 / 0.88);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+  backdrop-filter: blur(6px);
+}
+
+/* ───────────── Верх ───────────── */
+
+.opponent {
+  position: absolute;
+  z-index: 5;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px 6px 6px;
+  background: rgb(14 20 32 / 0.82);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  pointer-events: auto;
+}
+
+.avatar {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #12305a;
+  border: 2px solid var(--battle-accent);
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.oppName {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.oppStatus {
+  color: var(--battle-muted);
+  font-size: 13px;
+}
+
+.turn {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 22px;
+  background: rgb(14 20 32 / 0.9);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  box-shadow: var(--battle-shadow);
+}
+
+.turn[data-mine] {
+  border-color: rgb(63 151 245 / 0.65);
+}
+
+.turnTitle {
+  font-weight: 700;
+  font-size: 19px;
+  padding-right: 10px;
+  white-space: nowrap;
+}
+
+.timer {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer svg {
+  position: absolute;
+  inset: 0;
+}
+
+.timerTrack {
+  fill: none;
+  stroke: var(--battle-panel-2);
+  stroke-width: 3.5;
+}
+
+.timerRing {
+  fill: none;
+  stroke: var(--battle-accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+}
+
+.corner {
+  position: absolute;
+  z-index: 20;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 18px;
+  display: flex;
+  gap: 10px;
+}
+
+.menu {
+  position: absolute;
+  top: 58px;
+  right: 0;
+  width: 320px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--battle-panel);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  box-shadow: var(--battle-shadow);
+  pointer-events: auto;
+}
+
+.menuLabel {
+  font-size: 13px;
+  color: var(--battle-muted);
+  font-weight: 600;
+}
+
+.menuText,
+.menuHint {
+  margin: 0;
+}
+
+.menuHint {
+  font-size: 13px;
+  color: var(--battle-muted);
+}
+
+.menuRow {
+  display: flex;
+  gap: 8px;
+}
+
+.menuRow > * {
+  flex: 1;
+}
+
+.menuColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+  overflow: hidden;
+}
+
+.segmented button {
+  min-height: 44px;
+  background: var(--battle-panel-2);
+  border: 0;
+  border-left: 1px solid var(--battle-line);
+}
+
+.segmented button:first-child {
+  border-left: 0;
+}
+
+.segmented button[aria-checked='true'] {
+  background: var(--battle-accent);
+  color: var(--battle-on-accent);
+  font-weight: 700;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--battle-accent);
+}
+
+/* ───────────── Подписи на столе ───────────── */
+
+.hp {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  text-align: center;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.85);
+}
+
+.hpText {
+  font-weight: 700;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hpTrack {
+  height: 8px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: rgb(4 6 10 / 0.85);
+  border: 1px solid var(--battle-line);
+  overflow: hidden;
+}
+
+.hpFill {
+  height: 100%;
+  transition: width 400ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.hpFill[data-tone='good'] {
+  background: var(--battle-hp-good);
+}
+
+.hpFill[data-tone='mid'] {
+  background: var(--battle-hp-mid);
+}
+
+.hpFill[data-tone='low'] {
+  background: var(--battle-hp-low);
+}
+
+.hp[data-ko] {
+  opacity: 0.5;
+}
+
+.energies {
+  position: absolute;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+}
+
+.energy {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgb(4 6 10 / 0.8);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.35),
+    inset 0 -3px 4px rgb(0 0 0 / 0.3);
+}
+
+.count {
+  position: absolute;
+  min-width: 34px;
+  padding: 2px 8px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--battle-panel);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+}
+
+.damageTag {
+  position: absolute;
+  transform: translate(-60%, -40%);
+  min-width: 30px;
+  padding: 1px 6px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--battle-on-danger);
+  background: var(--battle-danger);
+  border-radius: var(--battle-radius-sm);
+}
+
+/* ───────────── Меню атак ───────────── */
+
+.attackMenu {
+  position: absolute;
+  width: min(360px, 34vw);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgb(14 20 32 / 0.9);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  box-shadow: var(--battle-shadow);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  animation: menuIn 220ms ease-out;
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.attack {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--battle-radius-sm);
+}
+
+.attack:not(:disabled):hover {
+  background: var(--battle-panel-2);
+  border-color: var(--battle-line);
+}
+
+.attack + .attack {
+  border-top-color: var(--battle-line);
+}
+
+/* Недоступная атака приглушена, но читается (контраст muted ≥ 4.5:1) */
+.attack:disabled {
+  color: var(--battle-muted);
+}
+
+.attack:disabled .energy {
+  filter: saturate(0.4) brightness(0.7);
+}
+
+.cost {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 56px;
+}
+
+.attackName {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.attackReason {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--battle-muted);
+}
+
+.attackText {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--battle-muted);
+  margin: 2px 0 0;
+}
+
+.attackDamage {
+  font-weight: 800;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.attackActions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ───────────── Рука ───────────── */
+
+.hand {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-40px + env(safe-area-inset-bottom, 0px));
+  height: 0;
+  width: 0;
+}
+
+.handCard {
+  --w: clamp(96px, 9vw, 148px);
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--w);
+  aspect-ratio: 63 / 88;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  transform-origin: 50% 120%;
+  transform: translateX(calc(-50% + var(--off) * var(--w) * 0.82)) translateY(var(--lift)) rotate(var(--rot));
+  transition: transform 180ms ease-out;
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.55));
+}
+
+.handCard:hover,
+.handCard:focus-visible {
+  transform: translateX(calc(-50% + var(--off) * var(--w) * 0.82)) translateY(-28px) rotate(0deg) scale(1.12);
+  z-index: 100 !important;
+}
+
+.handCard img,
+.handCard .plate,
+.handCard .cardBack {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.handCard:hover img,
+.handCard:focus-visible img {
+  box-shadow: 0 0 0 2px var(--battle-mine), 0 0 24px rgb(255 154 60 / 0.6);
+}
+
+.plate {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 10px;
+  text-align: center;
+  font-weight: 600;
+  background: linear-gradient(#2a3346, #151b27);
+  border: 2px solid #8f9bb0;
+  color: var(--battle-text);
+}
+
+.plateHp {
+  color: var(--battle-muted);
+  font-size: 13px;
+}
+
+.cardBack {
+  background:
+    repeating-linear-gradient(45deg, rgb(120 150 200 / 0.12) 0 3px, transparent 3px 9px),
+    #0f1726;
+  border: 3px solid #c8cfdb;
+}
+
+/* ───────────── Числа урона и баннеры ───────────── */
+
+.popup {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: clamp(40px, 5vw, 72px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  -webkit-text-stroke: 2px rgb(20 6 0 / 0.65);
+  text-shadow:
+    0 4px 0 rgb(0 0 0 / 0.35),
+    0 0 24px rgb(255 120 40 / 0.65);
+  animation: popup 1100ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  white-space: nowrap;
+}
+
+.popup[data-kind='weak'] {
+  font-size: 18px;
+  font-weight: 700;
+  -webkit-text-stroke: 0;
+  color: var(--battle-gold);
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.9);
+}
+
+.popup[data-kind='heal'] {
+  color: #b9ffd2;
+}
+
+@keyframes popup {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.15);
+  }
+  30% {
+    transform: translate(-50%, -65%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -110%) scale(1);
+  }
+}
+
+.popup[data-reduced] {
+  animation: fade 900ms ease forwards;
+}
+
+@keyframes fade {
+  0% {
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.banner {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 14px 40px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, rgb(14 20 32 / 0.92) 20%, rgb(14 20 32 / 0.92) 80%, transparent);
+  animation: banner 1000ms ease forwards;
+}
+
+.bannerTitle {
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.bannerSub {
+  color: var(--battle-muted);
+  font-size: 16px;
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scaleX(0.7);
+  }
+  20%,
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.banner[data-reduced] {
+  animation: fade 1000ms ease forwards;
+}
+
+.introTitle {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  font-size: clamp(36px, 5vw, 68px);
+  font-weight: 800;
+  text-shadow: 0 4px 24px rgb(0 0 0 / 0.8);
+  animation: fade 3600ms ease forwards;
+}
+
+.introVs {
+  font-size: 0.55em;
+  font-weight: 500;
+  color: var(--battle-muted);
+}
+
+.gameOver {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  pointer-events: auto;
+}
+
+.gameOverTitle {
+  font-size: clamp(48px, 7vw, 96px);
+  font-weight: 900;
+  text-shadow: 0 6px 30px rgb(0 0 0 / 0.85);
+}
+
+/* ───────────── Журнал ───────────── */
+
+.log {
+  position: absolute;
+  right: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  width: min(330px, 30vw);
+  display: flex;
+  flex-direction: column;
+  background: rgb(14 20 32 / 0.9);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  pointer-events: auto;
+}
+
+.logList {
+  margin: 0;
+  padding: 12px 14px 4px 34px;
+  max-height: 40vh;
+  overflow: auto;
+  font-size: 14px;
+  user-select: text;
+}
+
+.logList li + li {
+  margin-top: 6px;
+}
+
+.logToggle {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+.logLast {
+  font-size: 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ───────────── Увеличенная карта ───────────── */
+
+.zoom {
+  padding: 0;
+  border: 1px solid var(--battle-line);
+  border-radius: 16px;
+  background: var(--battle-panel);
+  color: var(--battle-text);
+  max-width: min(860px, 94vw);
+  pointer-events: auto;
+  font-family: 'Onest', 'Segoe UI', system-ui, sans-serif;
+}
+
+.zoom::backdrop {
+  background: rgb(2 4 8 / 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.zoomBody {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 380px) minmax(240px, 1fr);
+  gap: 24px;
+  padding: 24px;
+}
+
+.zoomImage img,
+.zoomImage .plate {
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  border-radius: 14px;
+  display: flex;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.6);
+}
+
+.zoomInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.zoomTitle {
+  margin: 0;
+  font-size: 26px;
+}
+
+.zoomSub {
+  color: var(--battle-muted);
+}
+
+.zoomAttack {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--battle-line);
+}
+
+.zoomClose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--battle-panel-2);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+  color: var(--battle-text);
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .zoomBody {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ───────────── Служебное ───────────── */
+
+.fps {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--battle-panel);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attackMenu,
+  .handCard,
+  .hpFill {
+    animation: none;
+    transition: none;
+  }
+}
