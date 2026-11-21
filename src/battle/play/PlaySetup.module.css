@@ -1,0 +1,157 @@
+/* Выбор колод перед партией: цвета боя, одинаковые во всех темах (как в Hud.module.css). */
+.screen {
+  --battle-panel: #0e1420;
+  --battle-panel-2: #172031;
+  --battle-line: #2c3a52;
+  --battle-text: #eef2f8;
+  --battle-muted: #a3afc3;
+  --battle-accent: #3f97f5;
+  --battle-on-accent: #031024;
+  --battle-danger: #ff6b5e;
+  --battle-focus: #ffd36b;
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse at 50% 30%, #13213a 0%, #04060a 70%);
+  color: var(--battle-text);
+  font-family: Onest, system-ui, sans-serif;
+}
+
+.card {
+  width: min(720px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px;
+  background: rgb(14 20 32 / 0.92);
+  border: 1px solid var(--battle-line);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.lead {
+  margin: 0;
+  color: var(--battle-muted);
+  font-size: 15px;
+}
+
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--battle-muted);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 14px 14px 44px;
+  min-height: 44px;
+  border: 1px solid var(--battle-line);
+  border-radius: 12px;
+  background: var(--battle-panel-2);
+  cursor: pointer;
+}
+
+.option[data-checked] {
+  border-color: var(--battle-accent);
+  box-shadow: 0 0 0 1px var(--battle-accent);
+}
+
+.option input {
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--battle-accent);
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--battle-focus);
+  outline-offset: 2px;
+}
+
+.optionTitle {
+  font-weight: 700;
+}
+
+.optionText {
+  font-size: 14px;
+  color: var(--battle-muted);
+}
+
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--battle-danger);
+  border-radius: 10px;
+  color: var(--battle-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.primary,
+.secondary {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--battle-accent);
+  color: var(--battle-on-accent);
+  border: 1px solid var(--battle-accent);
+}
+
+.secondary {
+  background: var(--battle-panel-2);
+  color: var(--battle-text);
+  border: 1px solid var(--battle-line);
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--battle-focus);
+  outline-offset: 2px;
+}

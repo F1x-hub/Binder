@@ -1,0 +1,18 @@
+/* Холст на всю сцену; интерфейс лежит поверх (Hud.module.css). */
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* clip, а не только hidden: фокус на карте руки (она уходит за нижний край) не прокручивает слой */
+  overflow: clip;
+  background: #04060a;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
