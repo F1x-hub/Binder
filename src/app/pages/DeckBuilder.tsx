@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { Link, useLocation, useParams } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
 import { binderDb } from '@/lib/db';
 import {
@@ -289,6 +290,7 @@ function PoolCard({
         <CardImage
           image={view.image}
           limitless={view.limitless}
+          art={viewArt(view)}
           thumb={view.thumb}
           name={names.primary}
           number={number}

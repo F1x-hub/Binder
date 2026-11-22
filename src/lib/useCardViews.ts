@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { findTwCard } from '@/lib/asia-tw';
 import { catalog } from '@/lib/catalog';
 import { cnCatalog } from '@/lib/cn-catalog';
-import { setKey, type OwnedCard } from '@/lib/collection';
+import { NO_NUMBER, setKey, type OwnedCard } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
 import { catalogFor, type TcgdexLanguage } from '@/lib/languages';
 import { loadJapanesePrices, type JapaneseRef } from '@/lib/jp-prices';
-import { englishNameOf, findJapaneseCard, type LimitlessRef } from '@/lib/limitless';
+import { englishNameOf, findJapaneseCard, tcgdexJaLimitless, type LimitlessRef } from '@/lib/limitless';
 import { nameVerdict } from '@/lib/matching';
 import { loadPrices, mapLimit, priceKey, type CardPrice } from '@/lib/prices';
 import type { SetDetail } from '@/lib/tcgdex';
@@ -39,7 +39,8 @@ function viewOf(card: OwnedCard, set: SetDetail | null, thumb: string | null): C
       ...card,
       name: printed?.name ?? card.docId,
       englishName: printed?.englishName && printed.englishName !== printed.name ? printed.englishName : null,
-      localId: printed?.number ?? '',
+      // Номер не прочитан при скане (NO_NUMBER): номера нет, а не «?»
+      localId: printed && printed.number !== NO_NUMBER ? printed.number : '',
       thumb,
       setName: printed?.setCode ?? 'Без сета',
       printedTotal: total,
@@ -53,7 +54,9 @@ function viewOf(card: OwnedCard, set: SetDetail | null, thumb: string | null): C
   const brief = set?.cards.find((item) => item.id === card.cardId);
   const localId = brief?.localId ?? '';
   let limitless: LimitlessRef | null = null;
-  if (localId && card.catalog === 'ja') limitless = { region: 'jp', set: card.setId, number: localId };
+  // Код Limitless — по таблице: у промо и части сетов BW/XY он не равен ID сета TCGdex
+  const jaCode = localId && card.catalog === 'ja' ? tcgdexJaLimitless(card.setId, set?.name) : null;
+  if (jaCode) limitless = { region: 'jp', set: jaCode, number: localId };
   if (localId && card.catalog === 'en' && set?.abbreviation?.official) {
     limitless = { region: 'en', set: set.abbreviation.official, number: localId };
   }
@@ -80,7 +83,7 @@ function viewOf(card: OwnedCard, set: SetDetail | null, thumb: string | null): C
  */
 async function verifiedLimitless(card: OwnedCard): Promise<LimitlessRef | null> {
   const { printed } = card;
-  if (!printed || card.lang !== 'ja' || !printed.setCode) return null;
+  if (!printed || card.lang !== 'ja' || !printed.setCode || printed.number === NO_NUMBER) return null;
   const found = await findJapaneseCard(printed.setCode, printed.number).catch(() => null);
   if (!found) return null;
   const verdict = nameVerdict(
@@ -114,7 +117,7 @@ export function japaneseRefs(views: CardView[]): JapaneseRef[] {
       ];
     }
     const { printed } = view;
-    if (printed && view.lang === 'ja' && printed.setCode && printed.englishName) {
+    if (printed && view.lang === 'ja' && printed.setCode && printed.englishName && printed.number !== NO_NUMBER) {
       return [
         {
           key: view.docId,
@@ -162,7 +165,7 @@ function twScanFor(view: CardView): Promise<string | null> | null {
     return findTwCard({ name: view.name, number: view.localId, setCode: view.setId }).then((card) => card?.image ?? null);
   }
   const { printed } = view;
-  if (printed && view.lang === 'zh-tw' && printed.setCode) {
+  if (printed && view.lang === 'zh-tw' && printed.setCode && printed.number !== NO_NUMBER) {
     return findTwCard({ name: printed.name, number: printed.number, setCode: printed.setCode }).then((card) => card?.image ?? null);
   }
   return null;

@@ -1,0 +1,63 @@
+{
+  "page": "trapinch",
+  "run": "13",
+  "at": "2026-11-22T00:34:36.475Z",
+  "note": "Настоящие ответы DeepSeek (deepseek-flash) на фото .output/scan-photos/page-trapinch.jpg со стенда .output/stand-real: только текст, без фото. Второй проход — по одной вырезке на запрос.",
+  "firstPass": "{\"cards\":[{\"name\":\"Trapinch\",\"englishName\":\"Trapinch\",\"number\":\"82\",\"total\":\"97\",\"setCode\":null,\"language\":\"en\",\"holo\":false,\"hp\":50,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":\"Midori Harada\",\"box\":[38,18,322,310],\"confidence\":0.9},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":80,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":null,\"box\":[345,18,625,310],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":100,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":null,\"box\":[648,18,930,310],\"confidence\":0.4},{\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Psychic\",\"dexId\":328,\"illustrator\":null,\"box\":[38,335,322,630],\"confidence\":0.4},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Psychic\",\"dexId\":329,\"illustrator\":null,\"box\":[345,335,625,630],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":120,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":null,\"box\":[648,335,930,630],\"confidence\":0.4},{\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Psychic\",\"dexId\":328,\"illustrator\":null,\"box\":[38,660,322,960],\"confidence\":0.4},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":90,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":null,\"box\":[345,660,625,960],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":150,\"type\":\"Fighting\",\"dexId\":330,\"illustrator\":null,\"box\":[648,660,930,960],\"confidence\":0.4}]}",
+  "secondPass": [
+    {
+      "cards": [
+        1
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":\"065\",\"total\":\"086\",\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":80,\"type\":\"Colorless\",\"dexId\":329,\"illustrator\":\"Atsuko Nishida\",\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        0
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"Trapinch\",\"englishName\":\"Trapinch\",\"number\":\"79\",\"total\":\"130\",\"setCode\":null,\"language\":\"en\",\"holo\":false,\"hp\":50,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":\"Sumiyoshi Kizuki\",\"confidence\":0.6}]}"
+    },
+    {
+      "cards": [
+        5
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":\"033\",\"total\":\"080\",\"setCode\":null,\"language\":\"ja\",\"holo\":true,\"hp\":120,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":\"Kouki Saitou\",\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        4
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":\"Midori Harada\",\"confidence\":0.4}]}"
+    },
+    {
+      "cards": [
+        2
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":\"011\",\"total\":\"070\",\"setCode\":null,\"language\":\"ja\",\"holo\":true,\"hp\":100,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":null,\"confidence\":0.6}]}"
+    },
+    {
+      "cards": [
+        3
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":\"Midori Harada\",\"confidence\":0.6}]}"
+    },
+    {
+      "cards": [
+        6
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":null,\"confidence\":0.4}]}"
+    },
+    {
+      "cards": [
+        7
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":\"071\",\"total\":\"064\",\"setCode\":\"SV7a\",\"language\":\"ja\",\"holo\":false,\"hp\":90,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":null,\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        8
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":\"058\",\"total\":\"080\",\"setCode\":\"M2\",\"language\":\"ja\",\"holo\":false,\"hp\":150,\"type\":\"Fighting\",\"dexId\":330,\"illustrator\":null,\"confidence\":0.85}]}"
+    }
+  ]
+}

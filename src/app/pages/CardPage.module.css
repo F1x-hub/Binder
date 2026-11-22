@@ -52,7 +52,8 @@
 @media (min-width: 1040px) and (min-height: 820px) {
   .left {
     position: sticky;
-    top: 24px;
+    /* Под липкой шапкой вкладки */
+    top: calc(var(--header-h, 0px) + 24px);
   }
 }
 

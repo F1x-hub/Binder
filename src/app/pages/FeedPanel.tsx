@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'wouter';
+import { viewArt } from '@/lib/card-art';
 import { buildFeed, groupTitle, type FeedEvent, type FeedSource } from '@/lib/feed';
 import { countLabel, timeAgo, type WordForms } from '@/lib/format';
 import type { ClubMember } from '@/lib/friends';
@@ -214,6 +215,7 @@ function FeedRow({ event, now, showOwner, href, onOpen, expanded, onToggle }: Ro
             <CardImage
               image={view.image}
               limitless={view.limitless}
+              art={viewArt(view)}
               thumb={view.thumb}
               name={thumbNames.primary}
               number={numberLabel(view)}
@@ -286,7 +288,7 @@ function GroupTile({ view, href, onOpen }: { view: CardView; href?: (view: CardV
   const names = displayNames(view.name, view.englishName);
   const number = numberLabel(view);
   const image = (
-    <CardImage image={view.image} limitless={view.limitless} thumb={view.thumb} name={names.primary} number={number} />
+    <CardImage image={view.image} limitless={view.limitless} art={viewArt(view)} thumb={view.thumb} name={names.primary} number={number} />
   );
   const label = `${names.primary}, ${number}`;
   return href ? (

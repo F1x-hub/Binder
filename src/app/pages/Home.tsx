@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { handOffToScanner } from '@/app/scan-handoff';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
 import type { Deck } from '@/lib/decks';
 import { DECK_SIZE } from '@/lib/deck-rules';
@@ -339,6 +340,7 @@ function RecentPanel({ views }: { views: CardView[] | null }) {
                   <CardImage
                     image={view.image}
                     limitless={view.limitless}
+                    art={viewArt(view)}
                     thumb={view.thumb}
                     name={name}
                     number={numberLabel(view)}

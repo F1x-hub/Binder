@@ -1,0 +1,63 @@
+{
+  "page": "trapinch",
+  "run": "21",
+  "at": "2026-11-22T02:52:31.124Z",
+  "note": "Настоящие ответы DeepSeek (deepseek-flash) со стенда .output/stand-real: только текст. Подсказка с атаками; в прогонах 19 и 20 модель придумала атаки (かがやくリザードン «バーニングダーク», ゾロア «つじぎり»).",
+  "firstPass": "{\"cards\":[{\"name\":\"Trapinch\",\"englishName\":\"Trapinch\",\"number\":\"079\",\"total\":\"100\",\"setCode\":null,\"language\":\"en\",\"holo\":false,\"hp\":50,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":\"Kouki Saitou\",\"attacks\":[{\"name\":\"Inviting Trap\",\"englishName\":\"Inviting Trap\"},{\"name\":\"Sand Tomb\",\"englishName\":\"Sand Tomb\"}],\"box\":[38,18,318,310],\"confidence\":0.9},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":80,\"type\":\"Colorless\",\"dexId\":329,\"illustrator\":null,\"attacks\":[{\"name\":\"ちょうおんぱ\",\"englishName\":\"Supersonic\"},{\"name\":\"バイブラスト\",\"englishName\":\"Vibra Blast\"}],\"box\":[345,18,620,310],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":100,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":null,\"attacks\":[{\"name\":\"すなのまもり\",\"englishName\":null},{\"name\":\"エアスラッシュ\",\"englishName\":\"Air Slash\"}],\"box\":[648,18,928,310],\"confidence\":0.4},{\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Psychic\",\"dexId\":328,\"illustrator\":null,\"attacks\":[{\"name\":\"かじる\",\"englishName\":\"Bite\"},{\"name\":\"あなをほる\",\"englishName\":\"Dig\"}],\"box\":[38,335,318,630],\"confidence\":0.4},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Psychic\",\"dexId\":329,\"illustrator\":null,\"attacks\":[{\"name\":\"かみつく\",\"englishName\":\"Bite\"},{\"name\":\"ソニックノイズ\",\"englishName\":\"Sonic Noise\"}],\"box\":[345,335,620,630],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":120,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":null,\"attacks\":[{\"name\":\"すなじごく\",\"englishName\":\"Sand Tomb\"},{\"name\":\"りゅうのいぶき\",\"englishName\":\"Dragon Breath\"}],\"box\":[648,335,928,630],\"confidence\":0.4},{\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Psychic\",\"dexId\":328,\"illustrator\":null,\"attacks\":[{\"name\":\"クイックバインド\",\"englishName\":null}],\"box\":[38,660,318,960],\"confidence\":0.4},{\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":90,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":null,\"attacks\":[{\"name\":\"いやなおと\",\"englishName\":null},{\"name\":\"カッターウインド\",\"englishName\":\"Cutting Wind\"}],\"box\":[345,660,620,960],\"confidence\":0.4},{\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":150,\"type\":\"Fighting\",\"dexId\":330,\"illustrator\":null,\"attacks\":[{\"name\":\"カッターウインド\",\"englishName\":\"Cutting Wind\"}],\"box\":[648,660,928,960],\"confidence\":0.4}]}",
+  "secondPass": [
+    {
+      "cards": [
+        0
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"Trapinch\",\"englishName\":\"Trapinch\",\"number\":\"79\",\"total\":\"123\",\"setCode\":null,\"language\":\"en\",\"holo\":false,\"hp\":50,\"type\":\"Fighting\",\"dexId\":328,\"illustrator\":\"Sumiyoshi Kizuki\",\"attacks\":[{\"name\":\"Inviting Trap\",\"englishName\":\"Inviting Trap\"},{\"name\":\"Sand Tomb\",\"englishName\":\"Sand Tomb\"}],\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        1
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":\"065\",\"total\":\"086\",\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":80,\"type\":\"Colorless\",\"dexId\":329,\"illustrator\":\"Kyoko Umemoto\",\"attacks\":[{\"name\":\"ちょうおんぱ\",\"englishName\":\"Supersonic\"},{\"name\":\"バイブラスト\",\"englishName\":\"Vibra Blast\"}],\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        2
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":\"011\",\"total\":\"088\",\"setCode\":null,\"language\":\"ja\",\"holo\":true,\"hp\":100,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":\"Naoyo Kimura\",\"attacks\":[{\"name\":\"エアスラッシュ\",\"englishName\":\"Air Slash\"}],\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        3
+      ],
+      "raw": "{\""
+    },
+    {
+      "cards": [
+        4
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Psychic\",\"dexId\":329,\"illustrator\":\"Masakazu Fukuda\",\"attacks\":[{\"name\":\"かみつく\",\"englishName\":\"Bite\"},{\"name\":\"ソニックノイズ\",\"englishName\":\"Sonic Noise\"}],\"confidence\":0.4}]}"
+    },
+    {
+      "cards": [
+        5
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":120,\"type\":\"Colorless\",\"dexId\":330,\"illustrator\":\"Kouki Saitou\",\"attacks\":[{\"name\":\"すなじごく\",\"englishName\":\"Sand Tomb\"},{\"name\":\"りゅうのいぶき\",\"englishName\":\"Dragon Breath\"}],\"confidence\":0.4}]}"
+    },
+    {
+      "cards": [
+        6
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ナックラー\",\"englishName\":\"Trapinch\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":40,\"type\":\"Psychic\",\"dexId\":328,\"illustrator\":null,\"attacks\":[{\"name\":\"クイックバインド\",\"englishName\":\"Quick Bind\"}],\"confidence\":0.4}]}"
+    },
+    {
+      "cards": [
+        7
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"ビブラーバ\",\"englishName\":\"Vibrava\",\"number\":\"071\",\"total\":\"064\",\"setCode\":\"M1L\",\"language\":\"ja\",\"holo\":false,\"hp\":90,\"type\":\"Fighting\",\"dexId\":329,\"illustrator\":null,\"attacks\":[{\"name\":\"いやなおと\",\"englishName\":\"Screech\"},{\"name\":\"カッターウィンド\",\"englishName\":\"Cutter Wind\"}],\"confidence\":0.85}]}"
+    },
+    {
+      "cards": [
+        8
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"フライゴン\",\"englishName\":\"Flygon\",\"number\":\"058\",\"total\":\"080\",\"setCode\":\"M2\",\"language\":\"ja\",\"holo\":false,\"hp\":150,\"type\":\"Fighting\",\"dexId\":330,\"illustrator\":null,\"attacks\":[{\"name\":\"カッターウィンド\",\"englishName\":\"Cutting Wind\"}],\"confidence\":0.85}]}"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { InviteCard } from '@/app/InviteCard';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
 import { binderDb } from '@/lib/db';
 import { CARD_FORMS, formatInteger, pluralWord, type WordForms } from '@/lib/format';
@@ -271,6 +272,7 @@ function FriendRow({ member, onViews }: { member: ClubMember; onViews: (uid: str
                   key={view.docId}
                   image={view.image}
                   limitless={view.limitless}
+                  art={viewArt(view)}
                   thumb={view.thumb}
                   name={names.primary}
                   number={numberLabel(view)}

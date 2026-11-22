@@ -495,8 +495,9 @@
 /* Рядом с сеткой панель держится на экране, пока листаешь карты; длинный состав прокручивается внутри */
 .deck {
   position: sticky;
-  top: 24px;
-  max-height: calc(100vh - 48px);
+  /* Под липкой шапкой вкладки */
+  top: calc(var(--header-h, 0px) + 24px);
+  max-height: calc(100vh - var(--header-h, 0px) - 48px);
   overflow-y: auto;
   overscroll-behavior: contain;
   min-width: 0;

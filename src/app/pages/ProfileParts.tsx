@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
-import { setKey } from '@/lib/collection';
+import { viewArt } from '@/lib/card-art';
+import { NO_NUMBER, setKey } from '@/lib/collection';
 import { formatCardPrice, formatUsd } from '@/lib/format';
 import { LANGUAGE_LABELS } from '@/lib/languages';
 import { normalizeNumber } from '@/lib/matching';
@@ -34,6 +35,7 @@ export function Stat({ value, label, note }: { value: ReactNode; label: string; 
 
 /** Номер как на карте: у карты вне базы — напечатанный («003/021»), у карты из базы — из сета. */
 export function numberLabel(view: CardView): string {
+  if (view.printed?.number === NO_NUMBER) return 'номер не прочитан';
   if (view.printed) return view.printed.total ? `${view.printed.number}/${view.printed.total}` : view.printed.number;
   return view.printedTotal ? `${view.localId}/${view.printedTotal}` : view.localId;
 }
@@ -88,6 +90,7 @@ export function CardTile({ view, href, onOpen }: TileProps) {
     <CardImage
       image={view.image}
       limitless={view.limitless}
+      art={viewArt(view)}
       thumb={view.thumb}
       name={names.primary}
       number={numberLabel(view)}

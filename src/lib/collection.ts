@@ -44,6 +44,12 @@ export type PrintedCard = {
 export const PRINTED_LIMITS = { name: 80, englishName: 80, number: 12, total: 12, setCode: 16 } as const;
 
 /**
+ * Номер карты вне базы, если модель его не прочитала. Правила Firestore требуют у `printed.number`
+ * непустую строку, поэтому «нет номера» хранится этим знаком, а интерфейс пишет «номер не прочитан».
+ */
+export const NO_NUMBER = '?';
+
+/**
  * Документ members/{uid}/cards/{docId}. У карты из базы хранится ссылка на неё в TCGdex,
  * сколько копий, вариант печати и язык. У карты, которой в базе нет, вместо ссылки —
  * то, что на ней напечатано (printed). Данные карты из справочника не дублируются.
@@ -134,6 +140,12 @@ function fingerprint(value: string): string {
  */
 export function customCard(lang: CardLanguage, printed: PrintedCard): { docId: string; setId: string } {
   const set = printed.setCode ? slug(printed.setCode).slice(0, 20) : '';
+  if (printed.number === NO_NUMBER) {
+    // Номер не прочитан: ID из напечатанного имени (английское от скана к скану переводится
+    // по-разному). Две разные карты с одним именем без номера попадут в одну запись —
+    // различить их по напечатанному нечем
+    return { docId: `x-${lang}-${set ? `${set}-` : ''}${fingerprint(printed.name)}-nonum`.slice(0, 60), setId: set || 'NOSET' };
+  }
   const number = slug(normalizeNumber(printed.number)) || '0';
   const key = set ? `${set}-${number}` : `${fingerprint(printed.englishName ?? printed.name)}-${number}`;
   return { docId: `x-${lang}-${key}`.slice(0, 60), setId: set || 'NOSET' };

@@ -9,6 +9,8 @@ html {
   color: var(--text);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  /* Во вкладке шапка липкая (--header-h ставит PageHeader): прокрутка к цели не прячет её под шапкой */
+  scroll-padding-top: calc(var(--header-h, 0px) + 12px);
 }
 
 /* Межстрочный интервал как в макетах: normal, а у абзацев свой */

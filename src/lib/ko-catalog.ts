@@ -187,14 +187,28 @@ function variantsOf(rarity: string, reverse: boolean): Record<string, boolean> {
 export function cedricImage(set: Pick<CedricSet, 'series' | 'expansionMark'>, card: Pick<CedricCard, 'krCardId'>): string | undefined {
   const tail = card.krCardId?.match(/(\d{3})$/)?.[1];
   const mark = set.expansionMark;
-  if (!tail || !mark || !set.series || !/^[A-Za-z0-9]+$/.test(set.series)) return undefined;
-  return `${KO_IMAGES}/${set.series}/${mark}/${mark}_${tail}.webp`;
+  const folder = mark ? seriesFolder(set.series, mark) : null;
+  if (!tail || !mark || !folder) return undefined;
+  return `${KO_IMAGES}/${folder}/${mark}/${mark}_${tail}.webp`;
 }
 
-/** Скан type-null: старый адрес png → тот же путь на новом адресе в webp. */
+/**
+ * Папка серии в адресе скана. У SV5a, SV8 и SV8a ce-dric пишет серию по-корейски («스칼렛&바이올렛»),
+ * а папка на сайте та же, что у остальных сетов серии, — «SV» (проверено 22 ноября 2026: без этого
+ * 471 карта шла без скана).
+ */
+function seriesFolder(series: string | undefined, mark: string): string | null {
+  if (series && /^[A-Za-z0-9]+$/.test(series)) return series;
+  return /^SV/i.test(mark) ? 'SV' : null;
+}
+
+/**
+ * Скан type-null: старый адрес → тот же путь на новом адресе в webp. У старых сетов (DP, BW, XY)
+ * старый адрес кончается на .jpg, а на новом хосте .jpg отвечает 403 (проверено 22 ноября 2026).
+ */
 export function typenullImage(img: string | undefined): string | undefined {
   if (!img || !OLD_IMAGES.test(img)) return undefined;
-  return img.replace(OLD_IMAGES, `${KO_IMAGES}/`).replace(/\.png(?:\?.*)?$/i, '.webp');
+  return img.replace(OLD_IMAGES, `${KO_IMAGES}/`).replace(/\.(?:png|jpe?g)(?:\?.*)?$/i, '.webp');
 }
 
 const idPart = (value: string) => value.trim().replace(/[^A-Za-z0-9]+/g, '') || '0';
@@ -395,7 +409,8 @@ async function findRef(setId: string): Promise<KoSetRef | null> {
 }
 
 function loadCedric(ref: KoSetRef): Promise<KoSet> {
-  return cached(`ko:cedric:v${VERSION}:${ref.id.toLowerCase()}`, 7 * DAY, async () =>
+  // v+1: сеты, разобранные до исправления папки серии (seriesFolder), лежат в кэше без сканов
+  return cached(`ko:cedric:v${VERSION + 1}:${ref.id.toLowerCase()}`, 7 * DAY, async () =>
     cedricSet(await getJson<CedricSet>(`${CEDRIC_RAW}/${encodeURIComponent(ref.id.toLowerCase())}.json`)),
   );
 }
@@ -426,7 +441,8 @@ async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Prom
 
 /** Сет type-null целиком: список файлов (один запрос к api.github.com) и по запросу на карту, по 6 за раз. */
 function loadTypenull(ref: KoSetRef): Promise<KoSet> {
-  return cached(`ko:tnset:v${VERSION}:${ref.id}`, 30 * DAY, async () => {
+  // v+1: сеты, собранные до исправления .jpg (typenullImage), лежат в кэше без сканов
+  return cached(`ko:tnset:v${VERSION + 1}:${ref.id}`, 30 * DAY, async () => {
     const files = (await getJson<GithubEntry[]>(`${TYPENULL_LIST}/${encodeURIComponent(ref.id)}`))
       .filter((entry) => entry.type === 'file' && entry.name.endsWith('.json'))
       .map((entry) => entry.name.slice(0, -5));

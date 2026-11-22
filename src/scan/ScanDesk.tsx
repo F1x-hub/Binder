@@ -151,7 +151,13 @@ export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
           onPick={pick}
         />
         {numbered.length > 0 && (
-          <AddBar items={numbered} ready={scan.ready.length} adding={scan.adding} onAdd={() => void scan.addAll()} />
+          <AddBar
+            items={numbered}
+            ready={scan.ready.length}
+            adding={scan.adding}
+            onAdd={() => void scan.addAll()}
+            report={scan.report}
+          />
         )}
       </div>
     );
@@ -550,16 +556,51 @@ function Failures({ photos, failed }: { photos: Photo[]; failed: Photo[] }) {
   );
 }
 
+/**
+ * «Скопировать отчёт скана»: JSON без картинок с обоими проходами модели, вариантами и решением
+ * по каждой карте (src/scan/scan-report.ts). Неброская: нужна, когда карта нашлась неверно.
+ */
+function ReportButton({ report }: { report: () => string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const timer = window.setTimeout(() => setState('idle'), 3000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.reportButton}
+        title="Что прочитал ИИ и какие карты нашлись, без фото — пригодится, если карта нашлась неверно. Отчёт пропадёт после добавления в альбом."
+        onClick={() => {
+          navigator.clipboard.writeText(report()).then(
+            () => setState('copied'),
+            () => setState('failed'),
+          );
+        }}
+      >
+        Скопировать отчёт скана
+      </button>
+      <span role="status" className={styles.reportStatus}>
+        {state === 'copied' ? 'Отчёт скопирован' : state === 'failed' ? 'Не получилось скопировать' : ''}
+      </span>
+    </>
+  );
+}
+
 function AddBar({
   items,
   ready,
   adding,
   onAdd,
+  report,
 }: {
   items: Numbered[];
   ready: number;
   adding: boolean;
   onAdd: () => void;
+  report: () => string;
 }) {
   const waiting = items.length - ready;
   let summary = 'Выбери варианты в списке';
@@ -569,6 +610,7 @@ function AddBar({
   return (
     <div className={styles.addBar}>
       <p className={styles.addSummary}>{summary}</p>
+      <ReportButton report={report} />
       <Button className={styles.addButton} disabled={ready === 0 || adding} onClick={onAdd}>
         {adding ? 'Добавляем…' : `Добавить ${ready} в альбом`}
       </Button>

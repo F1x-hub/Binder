@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
+import { viewArt } from '@/lib/card-art';
 import { removeOne } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
@@ -51,6 +52,7 @@ export function AlbumCard({ card, uid, className }: { card: CardView; uid: strin
           <CardImage
             image={card.image}
             limitless={card.limitless}
+            art={viewArt(card)}
             thumb={card.thumb}
             name={names.primary}
             number={numberLabel(card)}

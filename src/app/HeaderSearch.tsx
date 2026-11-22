@@ -14,6 +14,7 @@ import { useLocation } from 'wouter';
 import { cardHref, nameLang, namesOf, numberLabel } from '@/app/pages/library/AlbumCard';
 import { searchInLibrary } from '@/app/pages/library/useLibraryState';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { CollectionProvider, useOwned } from '@/lib/collection-state';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { joinedLabel, type ClubMember } from '@/lib/friends';
@@ -399,7 +400,7 @@ function CardOption({ card, ...props }: { card: CardView } & OptionProps) {
   return (
     <div {...props}>
       <span className={styles.thumb} aria-hidden="true">
-        <CardImage image={card.image} limitless={card.limitless} thumb={card.thumb} name={names.primary} number={numberLabel(card)} />
+        <CardImage image={card.image} limitless={card.limitless} art={viewArt(card)} thumb={card.thumb} name={names.primary} number={numberLabel(card)} />
       </span>
       <span className={styles.text}>
         <span className={styles.name} lang={nameLang(card)}>

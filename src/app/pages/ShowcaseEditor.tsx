@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { viewArt } from '@/lib/card-art';
 import type { OwnedCard } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
@@ -135,6 +136,7 @@ export function ShowcaseEditor({ open, uid, views, owned, current, onClose }: Pr
                   <CardImage
                     image={view.image}
                     limitless={view.limitless}
+                    art={viewArt(view)}
                     thumb={view.thumb}
                     name={names.primary}
                     number={numberLabel(view)}

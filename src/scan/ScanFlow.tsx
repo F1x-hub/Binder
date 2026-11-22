@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import type { OwnedCard } from '@/lib/collection';
+import { candidateArt } from '@/lib/card-art';
+import { NO_NUMBER, type OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, SIMILAR_FORMS, countLabel, formatCardPrice, rarityLabel } from '@/lib/format';
 import { searchCatalog } from '@/lib/catalog';
 import { LANGUAGE_LABELS, catalogFor, htmlLang, type CardLanguage } from '@/lib/languages';
@@ -9,7 +10,7 @@ import { MODEL_TRUST, type Candidate } from '@/lib/matching';
 import { displayNames } from '@/lib/names';
 import { imageFiles } from '@/lib/photo';
 import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
-import { photoOnly, useScan, type Photo, type ScanItem } from '@/scan/useScan';
+import { misreadNote, photoOnly, useScan, type Photo, type ScanItem } from '@/scan/useScan';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
@@ -194,14 +195,18 @@ export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Prop
   );
 }
 
-function numberOf(localId: string, total: number | string | null): string {
+/** Номер карты для показа; у прочитанной карты номера может не быть (модель его не разглядела). */
+function numberOf(localId: string | null, total: number | string | null): string {
+  if (!localId || localId === NO_NUMBER) return 'номер не прочитан';
   return total ? `${localId}/${total}` : localId;
 }
 
 function cardMeta(candidate: Candidate): string {
-  const meta = `${candidate.setName} · ${numberOf(candidate.localId, candidate.printedTotal)}`;
+  // HP помогает отличить печати и увидеть, что имя прочитано неверно
+  const meta = `${candidate.setName} · ${numberOf(candidate.localId, candidate.printedTotal)}${candidate.hp ? ` · HP ${candidate.hp}` : ''}`;
   if (candidate.source === 'limitless') return `${meta} · из Limitless TCG`;
   if (candidate.source === 'asia') return `${meta} · с сайта Pokémon Asia`;
+  if (candidate.source === 'tcgplayer') return `${meta} · из каталога TCGplayer`;
   return meta;
 }
 
@@ -219,6 +224,7 @@ function describeItem(item: ScanItem) {
       original,
       image: pick.image,
       limitless: candidateLimitless(pick),
+      art: candidateArt(pick),
       number: numberOf(pick.localId, pick.printedTotal),
       meta: cardMeta(pick),
     };
@@ -229,6 +235,7 @@ function describeItem(item: ScanItem) {
     original,
     image: undefined,
     limitless: null,
+    art: null,
     number,
     meta: [detected.setCode, number].filter(Boolean).join(' · '),
   };
@@ -280,6 +287,7 @@ export function Featured({
       <CardImage
         image={mine ? undefined : view.image}
         limitless={mine ? null : view.limitless}
+        art={mine ? null : view.art}
         thumb={mine ? item.photo : item.thumb}
         name={view.name}
         number={view.number}
@@ -351,7 +359,7 @@ export function ReadyStrip({ items, onRemove }: { items: ScanItem[]; onRemove: (
           const view = describeItem(item);
           return (
             <div key={item.id} className={styles.stripCard}>
-              <CardImage image={view.image} limitless={view.limitless} thumb={item.thumb} name={view.name} />
+              <CardImage image={view.image} limitless={view.limitless} art={view.art} thumb={item.thumb} name={view.name} />
               <button
                 type="button"
                 className={styles.remove}
@@ -369,8 +377,11 @@ export function ReadyStrip({ items, onRemove }: { items: ScanItem[]; onRemove: (
 }
 
 function readAs(item: ScanItem): string {
-  const { name, setCode, number, total } = item.detected;
-  return `«${name}${setCode ? ` · ${setCode}` : ''} ${numberOf(number, total)}»`;
+  const { name, setCode, number, total, hp } = item.detected;
+  const read = `${name}${setCode ? ` · ${setCode}` : ''}${number ? ` ${numberOf(number, total)}` : ''}${hp ? ` · HP ${hp}` : ''}`;
+  // Проходы назвали карту по-разному: оба имени, варианты найдены по обоим
+  const alt = item.detected.alt ? ` (или «${item.detected.alt.name}»)` : '';
+  return `«${read}»${alt}${number ? '' : ', номер не прочитан'}`;
 }
 
 /** Сколько вариантов видно сразу: остальные — по «Показать ещё». */
@@ -408,6 +419,7 @@ export function Choice({
       : Object.keys(item.likeness).length > 1
         ? 'Похожие на фото — выше.'
         : null;
+  const note = misreadNote(item.detected, item.options);
   const limit = item.bestLook ? VISIBLE_WITH_BEST : VISIBLE_OPTIONS;
   const shown = expanded ? item.options : item.options.slice(0, limit);
   const hidden = item.options.length - shown.length;
@@ -420,6 +432,7 @@ export function Choice({
           <div className={styles.small}>
             {why}. Прочитано {readAs(item)}.{order && ` ${order}`}
           </div>
+          {note && <div className={styles.small}>{note}</div>}
         </div>
       </div>
       <div className={styles.options}>
@@ -463,6 +476,7 @@ function bigCover(option: Candidate) {
     <CardImage
       image={option.image}
       limitless={candidateLimitless(option)}
+      art={candidateArt(option)}
       name={displayNames(option.name, option.englishName).primary}
       number={option.localId}
       quality="high"
@@ -500,6 +514,7 @@ function OptionRow({
         <CardImage
           image={option.image}
           limitless={candidateLimitless(option)}
+          art={candidateArt(option)}
           name={primary}
           number={option.localId}
           className={styles.optionImage}
@@ -683,7 +698,7 @@ export function Missing({
         <CardImage
           thumb={item.thumb}
           name={detected.name}
-          number={numberOf(detected.number, detected.total)}
+          number={detected.number ? numberOf(detected.number, detected.total) : undefined}
           className={styles.missingImage}
         />
         <div className={styles.missingText}>

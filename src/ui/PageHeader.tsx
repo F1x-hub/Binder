@@ -23,8 +23,9 @@ import styles from './PageHeader.module.css';
 export function PageHeader() {
   const [location] = useLocation();
   const auth = useAuth();
+  const header = useHeaderHeight();
   return (
-    <header className={styles.header}>
+    <header ref={header} className={styles.header}>
       <div className={styles.inner}>
         <Link href="/home" className={styles.brand} aria-label="Binder: главная">
           <Brand size="page" />
@@ -45,6 +46,35 @@ export function PageHeader() {
       </div>
     </header>
   );
+}
+
+/**
+ * Шапка липкая (всегда сверху при прокрутке), а её высота меняется: на узком окне навигация
+ * и поиск переносятся на вторую строку. Высота уходит в `--header-h` на <html>: по ней
+ * липкие колонки страниц встают под шапкой, а прокрутка к якорю не прячет цель под ней.
+ */
+function useHeaderHeight() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const root = document.documentElement;
+    // На узком окне шапка не липкая (PageHeader.module.css): тогда и отступа под неё не нужно
+    const update = () => {
+      const sticky = getComputedStyle(element).position === 'sticky';
+      root.style.setProperty('--header-h', sticky ? `${Math.ceil(element.getBoundingClientRect().height)}px` : '0px');
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      root.style.removeProperty('--header-h');
+    };
+  }, []);
+  return ref;
 }
 
 function MemberHeader({ user, location }: { user: User; location: string }) {

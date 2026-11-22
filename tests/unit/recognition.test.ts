@@ -56,9 +56,12 @@ describe('parseRecognition', () => {
     expect(card).toMatchObject({ name: 'メガゲンガーex', number: '003', total: '021', setCode: 'mBG', language: 'ja' });
   });
 
-  it('пропускает карты без имени или номера', () => {
+  it('пропускает карты без имени, а карту без номера оставляет (номер null)', () => {
     const cards = parseRecognition(JSON.stringify({ cards: [{ name: 'Pikachu' }, { number: '5' }, { name: 'Mew', number: '151' }] }));
-    expect(cards.map((card) => card.name)).toEqual(['Mew']);
+    expect(cards.map((card) => [card.name, card.number])).toEqual([
+      ['Pikachu', null],
+      ['Mew', '151'],
+    ]);
   });
 
   it('нормализует пустые поля и уверенность', () => {

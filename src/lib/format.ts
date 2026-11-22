@@ -58,7 +58,8 @@ export const SIMILAR_FORMS: WordForms = ['похожий вариант', 'по�
 
 /** Редкость как на картах: «Double rare» → «Double Rare». */
 export function rarityLabel(rarity: string | undefined): string | null {
-  if (!rarity) return null;
+  // У части японских карт TCGdex отдаёт редкость строкой "None": это значит «редкости нет»
+  if (!rarity || rarity.trim().toLowerCase() === 'none') return null;
   return rarity.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
 

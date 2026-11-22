@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
 import { binderDb } from '@/lib/db';
 import { DECK_SIZE, checkDeck, type DeckCardInfo } from '@/lib/deck-rules';
@@ -152,7 +153,7 @@ function DeckTile({
           {covers.length > 0 ? (
             covers.map((view) => {
               const names = displayNames(view.name, view.englishName);
-              return <CardImage key={view.docId} image={view.image} limitless={view.limitless} thumb={view.thumb} name={names.primary} number={view.localId} />;
+              return <CardImage key={view.docId} image={view.image} limitless={view.limitless} art={viewArt(view)} thumb={view.thumb} name={names.primary} number={view.localId} />;
             })
           ) : (
             <div className={styles.fanEmpty} />

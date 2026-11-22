@@ -9,11 +9,13 @@ import {
   type CardFacts,
   type Energy,
 } from '@/lib/card-facts';
+import { cardArt, viewArt } from '@/lib/card-art';
 import { loadCardMarket, type GradedPrice, type MarketResult } from '@/lib/card-market';
 import { catalog } from '@/lib/catalog';
 import {
   CONDITIONS,
   CONDITION_LABELS,
+  NO_NUMBER,
   addOne,
   friendsWithCard,
   removeOne,
@@ -50,6 +52,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import { BackIcon, MinusIcon, PlusIcon, ScanIcon } from '@/ui/Icons';
 import { Select } from '@/ui/Select';
 import { TiltCard } from '@/ui/TiltCard';
+import { useCardArt } from '@/ui/useCardArt';
 import { AddToDeck } from './AddToDeck';
 import { ConditionGrader } from './ConditionGrader';
 import styles from './CardPage.module.css';
@@ -87,6 +90,7 @@ export function CardPage() {
 
 /** Номер как на карте: у карты вне базы — напечатанный («003/021»), у карты из базы — из сета. */
 function numberLabel(view: CardView): string {
+  if (view.printed?.number === NO_NUMBER) return 'номер не прочитан';
   if (view.printed) return view.printed.total ? `${view.printed.number}/${view.printed.total}` : view.printed.number;
   return view.printedTotal ? `${view.localId}/${view.printedTotal}` : view.localId;
 }
@@ -98,7 +102,10 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
   // Выбор из сканера или из прошлого захода: своё фото из Google Drive помнит, что показывать
   const [photo, setPhoto] = useState<'scan' | 'mine'>(() => (prefersPhoto(view.thumb) ? 'mine' : 'scan'));
   const text = useCardText(view);
-  const hasScan = Boolean(view.image || view.limitless);
+  // Скан, найденный в сети (src/lib/card-art.ts), — тоже скан: тогда есть выбор «Официальный скан / Моё фото»
+  const art = viewArt(view);
+  const online = useCardArt(!view.image && !view.limitless && cardArt.covers(art) ? art : null);
+  const hasScan = Boolean(view.image || view.limitless || online);
   const canToggle = hasScan && Boolean(view.thumb);
   const showMine = canToggle ? photo === 'mine' : !hasScan;
   const pickPhoto = (next: 'scan' | 'mine') => {
@@ -111,6 +118,7 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
   const image = {
     image: showMine ? undefined : view.image,
     limitless: showMine ? null : view.limitless,
+    art: showMine ? null : art,
     // При «Официальный скан» своё фото не передаётся: CardImage иначе поставил бы его первым
     thumb: canToggle && !showMine ? null : view.thumb,
     name: names.primary,

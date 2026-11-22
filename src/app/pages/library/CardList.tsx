@@ -1,4 +1,5 @@
 import { Link } from 'wouter';
+import { viewArt } from '@/lib/card-art';
 import { CONDITION_LABELS, type Variant } from '@/lib/collection';
 import { CARD_FORMS, countLabel, formatCardPrice } from '@/lib/format';
 import { LANGUAGE_LABELS, htmlLang } from '@/lib/languages';
@@ -58,6 +59,7 @@ export function CardList({ cards, sort, uid, onReset }: Props) {
                           <CardImage
                             image={card.image}
                             limitless={card.limitless}
+                            art={viewArt(card)}
                             thumb={card.thumb}
                             name={names.primary}
                             number={numberLabel(card)}

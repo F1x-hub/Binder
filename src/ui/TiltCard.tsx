@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type RefObject } from 'react';
+import type { ArtCard } from '@/lib/card-art';
 import type { LimitlessRef } from '@/lib/limitless';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
@@ -7,6 +8,8 @@ import styles from './TiltCard.module.css';
 type Props = {
   image?: string;
   limitless?: LimitlessRef | null;
+  /** Что известно о карте, чтобы найти скан в сети (CardImage) */
+  art?: ArtCard | null;
   thumb?: string | null;
   name: string;
   number?: string;
@@ -22,7 +25,7 @@ type Props = {
  * поворот из макета. При «уменьшить движение» в системе и в теме Ретро карта стоит ровно.
  * Позиция курсора — в CSS-переменных, перерисовывается только трансформация.
  */
-export function TiltCard({ image, limitless, thumb, name, number, holo = false, onOpen, className }: Props) {
+export function TiltCard({ image, limitless, art, thumb, name, number, holo = false, onOpen, className }: Props) {
   const ref = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(false);
@@ -52,7 +55,7 @@ export function TiltCard({ image, limitless, thumb, name, number, holo = false, 
 
   const content = (
     <>
-      <CardImage image={image} limitless={limitless} thumb={thumb} name={name} number={number} quality="high" className={styles.image} />
+      <CardImage image={image} limitless={limitless} art={art} thumb={thumb} name={name} number={number} quality="high" className={styles.image} />
       <span className={cx(styles.sheen, holo && styles.holo)} aria-hidden="true" />
     </>
   );

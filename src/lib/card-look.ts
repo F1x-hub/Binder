@@ -15,6 +15,7 @@
  * проверяются в тестах, холст и загрузка картинок — только в браузере.
  */
 
+import { candidateArt, cardArt } from '@/lib/card-art';
 import { candidateLimitless, limitlessImage } from '@/lib/limitless';
 import type { Box, Candidate } from '@/lib/matching';
 import { cropRect } from '@/lib/photo';
@@ -198,6 +199,14 @@ export function photoLooks(canvas: HTMLCanvasElement, box: Box | null, single: b
  * Адреса обложки кандидата в том порядке, в каком их показывает CardImage: скан из каталога
  * (маленький), потом скан Limitless.
  */
+/** Обложка варианта из src/lib/card-art.ts (официальная база, TCGplayer, сайты Pokémon Asia). */
+async function artCover(candidate: Candidate): Promise<string | null> {
+  const card = candidateArt(candidate);
+  if (!card) return null;
+  const found = await cardArt.find(card);
+  return found?.low ?? null;
+}
+
 export function coverUrls(candidate: Candidate): string[] {
   const limitless = candidateLimitless(candidate);
   return [cardImage(candidate.image, 'low'), limitless ? limitlessImage(limitless, 'SM') : null].filter((url): url is string =>
@@ -209,17 +218,27 @@ export function coverUrls(candidate: Candidate): string[] {
  * Сходство карты на фото с каждым вариантом: ID карты → сходство. Вариант без обложки или с
  * обложкой, которая не загрузилась, в ответ не попадает. Обложки грузятся по шесть сразу.
  */
-export async function likenessOf(photo: readonly Look[], options: readonly Candidate[]): Promise<Record<string, number>> {
+export async function likenessOf(
+  photo: readonly Look[],
+  options: readonly Candidate[],
+  findArt: (candidate: Candidate) => Promise<string | null> = artCover,
+): Promise<Record<string, number>> {
   const result: Record<string, number> = {};
   const queue = [...options];
   const worker = async () => {
     for (let option = queue.shift(); option; option = queue.shift()) {
+      let look: Look | null = null;
       for (const url of coverUrls(option)) {
-        const look = await coverLook(url);
-        if (!look) continue;
-        result[option.cardId] = Math.round(bestSimilarity(photo, look) * 1000) / 1000;
-        break;
+        look = await coverLook(url);
+        if (look) break;
       }
+      // Скана нет ни в TCGdex, ни в Limitless (старые японские карты, промо MEP): обложка из
+      // других источников (src/lib/card-art.ts) — та же, что сканер показывает в варианте
+      if (!look) {
+        const url = await findArt(option).catch(() => null);
+        if (url) look = await coverLook(url);
+      }
+      if (look) result[option.cardId] = Math.round(bestSimilarity(photo, look) * 1000) / 1000;
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));

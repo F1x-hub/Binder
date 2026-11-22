@@ -32,6 +32,16 @@ export default defineConfig({
       // Сканы TCGdex для сцены боя: CDN у части картинок отдаёт CORS-заголовок дважды («*, *»),
       // и fetch без разрешения падает (src/battle/scene/textures.ts)
       'https://assets.tcgdex.net/*',
+      // Обложки японских карт без скана в TCGdex и Limitless (src/lib/card-art.ts): поиск
+      // официальной японской базы (src/lib/pokemon-card-jp.ts) и поиск TCGplayer (src/lib/tcgplayer.ts),
+      // оба без CORS. Сами картинки обоих (и CDN TCGplayer) <img> грузит без разрешений.
+      'https://www.pokemon-card.com/*',
+      'https://mp-search-api.tcgplayer.com/*',
+      // Сканы старых японских карт, которых нет у TCGplayer (src/lib/jp-shops.ts): поиск SNKRDUNK и Hareruya2
+      // без CORS; картинки SNKRDUNK — прозрачный квадрат без CORS (карту вырезаем по альфе, нужны пиксели)
+      'https://snkrdunk.com/*',
+      'https://cdn.snkrdunk.com/*',
+      'https://www.hareruya2.com/*',
     ],
     // OAuth-клиент типа Chrome Extension в Google Cloud (проект binder-54fb1), привязан к ID выше.
     // chrome.identity.getAuthToken берёт аккаунт, под которым залогинен Chrome.

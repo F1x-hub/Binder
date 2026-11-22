@@ -1,0 +1,27 @@
+{
+  "page": "walking-wake",
+  "run": "6",
+  "at": "2026-11-22T00:05:39.505Z",
+  "note": "Настоящие ответы DeepSeek (deepseek-flash) на фото .output/scan-photos/page-walking-wake.jpg со стенда .output/stand-real: только текст, без фото. Второй проход — пачками по шесть вырезок.",
+  "firstPass": "{\"cards\":[{\"name\":\"Walking Wake ex\",\"englishName\":\"Walking Wake ex\",\"number\":\"203\",\"total\":\"162\",\"setCode\":\"SV5a\",\"language\":\"en\",\"holo\":true,\"hp\":220,\"type\":\"Water\",\"dexId\":1009,\"illustrator\":null,\"box\":[88,122,340,368],\"confidence\":0.6},{\"name\":\"かがやくリザードン ex\",\"englishName\":\"Charizard ex\",\"number\":\"185\",\"total\":\"190\",\"setCode\":\"SV4a\",\"language\":\"ja\",\"holo\":true,\"hp\":330,\"type\":\"Darkness\",\"dexId\":6,\"illustrator\":null,\"box\":[360,128,615,368],\"confidence\":0.6},{\"name\":\"ゾロア\",\"englishName\":\"Zorua\",\"number\":\"100\",\"total\":\"108\",\"setCode\":\"SV6a\",\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Darkness\",\"dexId\":570,\"illustrator\":null,\"box\":[625,140,880,375],\"confidence\":0.5},{\"name\":\"Bulbasaur\",\"englishName\":\"Bulbasaur\",\"number\":\"151\",\"total\":\"165\",\"setCode\":\"MEW\",\"language\":\"en\",\"holo\":true,\"hp\":70,\"type\":\"Grass\",\"dexId\":1,\"illustrator\":null,\"box\":[55,380,330,650],\"confidence\":0.6},{\"name\":\"Charmander\",\"englishName\":\"Charmander\",\"number\":\"168\",\"total\":\"165\",\"setCode\":\"MEW\",\"language\":\"en\",\"holo\":true,\"hp\":70,\"type\":\"Fire\",\"dexId\":4,\"illustrator\":null,\"box\":[345,380,620,650],\"confidence\":0.6},{\"name\":\"Squirtle\",\"englishName\":\"Squirtle\",\"number\":\"170\",\"total\":\"165\",\"setCode\":\"MEW\",\"language\":\"en\",\"holo\":true,\"hp\":70,\"type\":\"Water\",\"dexId\":7,\"illustrator\":null,\"box\":[630,380,900,650],\"confidence\":0.6},{\"name\":\"Sawsbuck\",\"englishName\":\"Sawsbuck\",\"number\":\"166\",\"total\":\"162\",\"setCode\":\"TEF\",\"language\":\"en\",\"holo\":true,\"hp\":130,\"type\":\"Grass\",\"dexId\":586,\"illustrator\":null,\"box\":[40,675,320,960],\"confidence\":0.6},{\"name\":\"コダック\",\"englishName\":\"Psyduck\",\"number\":\"054\",\"total\":\"071\",\"setCode\":\"SV6a\",\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Water\",\"dexId\":54,\"illustrator\":null,\"box\":[635,680,915,960],\"confidence\":0.5}]}",
+  "secondPass": [
+    {
+      "cards": [
+        6,
+        7
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"Sawsbuck\",\"englishName\":\"Sawsbuck\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"en\",\"holo\":true,\"hp\":130,\"type\":\"Grass\",\"dexId\":586,\"illustrator\":null,\"confidence\":0.4},{\"index\":2,\"isCard\":true,\"name\":\"コダック\",\"englishName\":\"Psyduck\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Water\",\"dexId\":54,\"illustrator\":null,\"confidence\":0.5}]}"
+    },
+    {
+      "cards": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"Walking Wake ex\",\"englishName\":\"Walking Wake ex\",\"number\":\"203\",\"total\":\"162\",\"setCode\":null,\"language\":\"en\",\"holo\":true,\"hp\":220,\"type\":\"Water\",\"dexId\":1009,\"illustrator\":null,\"confidence\":0.6},{\"index\":2,\"isCard\":true,\"name\":\"かがやくリザードン\",\"englishName\":\"Radiant Charizard\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":true,\"hp\":160,\"type\":\"Fire\",\"dexId\":6,\"illustrator\":null,\"confidence\":0.5},{\"index\":3,\"isCard\":true,\"name\":\"ソルロック\",\"englishName\":\"Solrock\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"ja\",\"holo\":false,\"hp\":70,\"type\":\"Fighting\",\"dexId\":338,\"illustrator\":null,\"confidence\":0.4},{\"index\":4,\"isCard\":true,\"name\":\"Bulbasaur\",\"englishName\":\"Bulbasaur\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"en\",\"holo\":true,\"hp\":80,\"type\":\"Grass\",\"dexId\":1,\"illustrator\":null,\"confidence\":0.5},{\"index\":5,\"isCard\":true,\"name\":\"Charmander\",\"englishName\":\"Charmander\",\"number\":\"038\",\"total\":null,\"setCode\":null,\"language\":\"en\",\"holo\":true,\"hp\":80,\"type\":\"Fire\",\"dexId\":4,\"illustrator\":null,\"confidence\":0.5},{\"index\":6,\"isCard\":true,\"name\":\"Squirtle\",\"englishName\":\"Squirtle\",\"number\":null,\"total\":null,\"setCode\":null,\"language\":\"en\",\"holo\":true,\"hp\":80,\"type\":\"Water\",\"dexId\":7,\"illustrator\":null,\"confidence\":0.5}]}"
+    }
+  ]
+}

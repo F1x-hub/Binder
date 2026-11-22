@@ -248,8 +248,13 @@ describe('корейский каталог', () => {
   it('адреса сканов и ID', () => {
     expect(typenullImage('https://cards.image.pokemonkorea.co.kr/data/wmimages/S/S8b/S8b_001.png')).toBe(`${KO_IMAGES}/S/S8b/S8b_001.webp`);
     expect(typenullImage('https://example.com/x.png')).toBeUndefined();
+    // У старых сетов старый адрес кончается на .jpg, на новом хосте есть только .webp
+    expect(typenullImage('https://cards.image.pokemonkorea.co.kr/data/wmimages/BW/BW9/bw9_001.jpg')).toBe(`${KO_IMAGES}/BW/BW9/bw9_001.webp`);
     expect(cedricImage({ series: 'SV', expansionMark: 'SV9' }, { krCardId: 'BS2024017105' })).toBe(`${KO_IMAGES}/SV/SV9/SV9_105.webp`);
     expect(cedricImage({ series: 'SV', expansionMark: 'SV9' }, {})).toBeUndefined();
+    // У SV5a, SV8 и SV8a серия записана по-корейски, папка на сайте всё равно «SV»
+    expect(cedricImage({ series: '스칼렛&바이올렛', expansionMark: 'SV8a' }, { krCardId: 'BS2024012001' })).toBe(`${KO_IMAGES}/SV/SV8a/SV8a_001.webp`);
+    expect(cedricImage({ series: '메가', expansionMark: 'M9' }, { krCardId: 'BS2026001001' })).toBeUndefined();
     expect(splitKoId('S8a-G-001')).toEqual({ setId: 'S8a-G', number: '001' });
     expect(splitKoId('SV2a')).toBeNull();
   });

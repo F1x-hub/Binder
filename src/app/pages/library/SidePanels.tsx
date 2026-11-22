@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { viewArt } from '@/lib/card-art';
 import { formatCardPrice } from '@/lib/format';
 import { mostValuable, setProgress } from '@/lib/library-filters';
 import type { CardView } from '@/lib/useCardViews';
@@ -78,6 +79,7 @@ export function SidePanels({ cards, activeSet, onPickSet }: Props) {
                       <CardImage
                         image={card.image}
                         limitless={card.limitless}
+                        art={viewArt(card)}
                         thumb={card.thumb}
                         name={names.primary}
                         number={numberLabel(card)}

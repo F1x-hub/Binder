@@ -32,6 +32,11 @@ export type CardDetail = CardBrief & {
   rarity?: string;
   category?: string;
   types?: string[];
+  /** HP покемона; у тренеров и энергии нет */
+  hp?: number;
+  illustrator?: string;
+  /** Номера покемонов в Национальном покедексе */
+  dexId?: number[];
   variants?: { normal?: boolean; holo?: boolean; reverse?: boolean; firstEdition?: boolean };
   set: { id: string; name: string; cardCount?: CardCount };
   pricing?: {
@@ -73,6 +78,9 @@ async function list(lang: TcgdexLanguage, query: string): Promise<CardBrief[]> {
   return Array.isArray(found) ? found : [];
 }
 
+/** Поля поиска, которые сравниваются целиком, а не вхождением. */
+const EXACT_FIELDS = new Set(['dexId', 'hp']);
+
 export const tcgdexApi = {
   sets: (lang: TcgdexLanguage = 'en') => get<SetBrief[]>(lang, '/sets'),
   set: (id: string, lang: TcgdexLanguage = 'en') => get<SetDetail>(lang, `/sets/${encodeURIComponent(id)}`),
@@ -84,6 +92,20 @@ export const tcgdexApi = {
    * (searchByName в src/lib/catalog.ts).
    */
   searchName: (name: string, lang: TcgdexLanguage = 'en') => list(lang, `name=${encodeURIComponent(name)}`),
+  /**
+   * Поиск по полям карты: `dexId` (номер в покедексе), `hp`, `types` (тип энергии), `illustrator`,
+   * `name`. Проверено на живом API 22 ноября 2026: фильтры работают и вместе, фильтра по имени
+   * атаки нет. Без приставки фильтр ищет вхождение: `dexId=1` находит и 10, и 151, и 6590 карт
+   * вместо 35 печатей Bulbasaur. Поэтому числа (`dexId`, `hp`) идут как `eq:…`. Номер в
+   * покедексе находит и старые карты, чьё имя в базе записано иначе («ビブラバ», «Flygon Ex»).
+   */
+  query: (params: Record<string, string>, lang: TcgdexLanguage = 'en') =>
+    list(
+      lang,
+      new URLSearchParams(
+        Object.entries(params).map(([name, value]) => [name, EXACT_FIELDS.has(name) ? `eq:${value}` : value]),
+      ).toString(),
+    ),
 };
 
 /**
@@ -93,6 +115,8 @@ export const tcgdexApi = {
  */
 export function cardImage(image: string | undefined, quality: 'low' | 'high'): string | null {
   if (!image) return null;
+  // Готовый файл или уже вырезанная карта (data URL: скан SNKRDUNK, src/lib/jp-shops.ts) — как есть
+  if (image.startsWith('data:')) return image;
   return /\.(?:png|jpe?g|webp)(?:\?|$)/i.test(image) ? image : `${image}/${quality}.webp`;
 }
 

@@ -13,14 +13,67 @@ export type Box = [number, number, number, number];
 export type DetectedCard = {
   name: string;
   englishName: string | null;
-  number: string;
+  /** Номер до дроби; null — модель его не разглядела (мелкий номер старых карт): карта ищется по имени */
+  number: string | null;
   total: string | null;
   setCode: string | null;
   holo: boolean | null;
   language: CardLanguage;
   box: Box | null;
   confidence: number;
+  /**
+   * Крупные надписи, которые модель читает надёжнее мелкого номера: HP, тип энергии (как в TCGdex:
+   * «Darkness»), номер покемона в покедексе (по прочитанному имени) и художник («Illus. …»).
+   * Нет у тренеров и энергии и у ответов до 22 ноября 2026.
+   */
+  hp?: number | null;
+  type?: EnergyType | null;
+  dexId?: number | null;
+  illustrator?: string | null;
+  /**
+   * Другое чтение той же карты: первый проход (общее фото) и второй (вырезка) назвали её по-разному.
+   * Ошибается то один, то другой (ゾロア верно на общем фото и «ソルロック» на вырезке; かがやくリザードン —
+   * наоборот), поэтому ищутся оба чтения, а решают HP и сходство с фото.
+   */
+  alt?: Omit<DetectedCard, 'box' | 'alt'> | null;
+  /** Атаки, как напечатаны, с официальным английским именем: крупный текст, модель его читает надёжно */
+  attacks?: CardAttack[];
 };
+
+/** Атака с карты: напечатанное имя и английское, если модель его знает. */
+export type CardAttack = { name: string; englishName: string | null };
+
+/** Типы энергии, как их пишет TCGdex. */
+export const ENERGY_TYPES = [
+  'Grass',
+  'Fire',
+  'Water',
+  'Lightning',
+  'Psychic',
+  'Fighting',
+  'Darkness',
+  'Metal',
+  'Fairy',
+  'Dragon',
+  'Colorless',
+] as const;
+export type EnergyType = (typeof ENERGY_TYPES)[number];
+
+const TYPE_ALIASES: Record<string, EnergyType> = {
+  dark: 'Darkness',
+  electric: 'Lightning',
+  steel: 'Metal',
+  normal: 'Colorless',
+  fight: 'Fighting',
+  psychic: 'Psychic',
+};
+
+/** Тип энергии из ответа модели: «darkness», «Dark», «Steel» → как в TCGdex; незнакомое — null. */
+export function normalizeEnergyType(value: unknown): EnergyType | null {
+  if (typeof value !== 'string') return null;
+  const key = value.trim().toLowerCase();
+  return ENERGY_TYPES.find((type) => type.toLowerCase() === key) ?? TYPE_ALIASES[key] ?? null;
+}
 
 /** Карта из базы, похожая на прочитанную. */
 export type Candidate = {
@@ -39,9 +92,11 @@ export type Candidate = {
   approximate: boolean;
   /**
    * Откуда карта: каталог (TCGdex или китайский для КНР), Limitless TCG (японские карты, которых
-   * нет в TCGdex) или официальный сайт Pokémon Asia (тайваньские карты, которых нет в TCGdex)
+   * нет в TCGdex), официальный сайт Pokémon Asia (тайваньские карты, которых нет в TCGdex) или
+   * японский каталог TCGplayer (старые японские карты, стартовые колоды и промо, которых нет в
+   * TCGdex: src/lib/catalog.ts, tcgplayerCandidates)
    */
-  source: 'tcgdex' | 'limitless' | 'asia';
+  source: 'tcgdex' | 'limitless' | 'asia' | 'tcgplayer';
   /** Английское имя японской карты из Limitless */
   englishName?: string | null;
   /**
@@ -49,8 +104,49 @@ export type Candidate = {
    * или это другая печать карты с тем же именем (otherPrints). Такую карту выбирает человек.
    */
   weak?: boolean;
+  /** HP и типы энергии из карточки каталога, если их сверяли с прочитанными */
+  hp?: number | null;
+  types?: string[];
+  /** HP на карте не тот, что у этой печати: это другая карта, она идёт в конец списка */
+  statMismatch?: boolean;
+  /**
+   * Атаки печати известны, и ни одна не совпала с прочитанными (ビブラーバ δ: у PCG9-036 «Quick Attack»,
+   * на карте かみつく / ソニックノイズ). Только минус к оценке, а не «другая карта»: имена атак модель
+   * иногда придумывает (стенд 22 ноября 2026: かがやくリザードン — «バーニングダーク» вместо かえんばく,
+   * ゾロア — «つじぎり» вместо ふむ), и верная печать уходила из вариантов
+   */
+  attackMismatch?: boolean;
+  /** Атаки печати для сверки: японские имена (TCGdex) или английские (TCGplayer) */
+  attacks?: { names: string[]; lang: 'ja' | 'en' };
+  /**
+   * HP тот же (или неизвестен), а тип другой: минус к оценке, но не другая карта — тип модель выводит
+   * из покемона и ошибается на δ-картах. Для «имя прочитано неверно» считается расхождением.
+   */
+  typeMismatch?: boolean;
+  /**
+   * Найдена не по имени, а по HP, типу и художнику (findByStats): имя, похоже, прочитано неверно.
+   * Остаётся в вариантах, только если похожа на фото.
+   */
+  byStats?: boolean;
   score: number;
 };
+
+/**
+ * Сходятся ли HP и тип карты на фото с печатью из базы: false — точно другая карта,
+ * true — сошлось хотя бы одно и ничего не разошлось, null — сравнить нечего.
+ */
+export function statsAgree(detected: Pick<DetectedCard, 'hp' | 'type'>, card: Pick<Candidate, 'hp' | 'types'>): boolean | null {
+  let known = false;
+  if (detected.hp && card.hp) {
+    if (detected.hp !== card.hp) return false;
+    known = true;
+  }
+  if (detected.type && card.types && card.types.length > 0) {
+    if (!card.types.includes(detected.type)) return false;
+    known = true;
+  }
+  return known ? true : null;
+}
 
 export type Decision =
   | { status: 'ready'; pick: Candidate }
@@ -73,14 +169,55 @@ export function localIdVariants(number: string): string[] {
 /**
  * Механики на конце имени. В латинских именах перед ними пробел или дефис («Charizard ex»,
  * «M Gengar-EX»), в японских пробела нет («リザードンex»); у «Pokédex» ничего не отрезается.
+ * Уровень карт эпохи DP («Trapinch LV.9») — тоже: в TCGdex имя без него.
  */
-const MECHANICS = /(?:[\s-]+|(?<=[^\s\x00-\x7F]))(?:ex|gx|v|vmax|vstar|v-union|break|lv\.?\s?x|prime|legend|star|δ|◇|☆)$/i;
+const MECHANICS =
+  /(?:[\s-]+|(?<=[^\s\x00-\x7F]))(?:ex|gx|v|vmax|vstar|v-union|break|lv\.?\s?(?:x|\d+)|prime|legend|star|δ|◇|☆)$/i;
 
 /** Имя для поиска без механик вроде «ex» и «VMAX» на конце. Полноширинные буквы приводятся к обычным. */
+/** Пометки δ-печати в имени: «δ», «δ-デルタ種» (так пишет модель), «（デルタ種）» (TCGdex), «(Delta Species)» (TCGplayer). */
+const DELTA_MARKS = /\s*(?:δ\s*-?\s*デルタ種|[（(]\s*デルタ種\s*[）)]|デルタ種|[（(]\s*delta species\s*[）)]|delta species|δ)\s*/giu;
+
+/** Имя без пометок δ и признак δ отдельно: «ビブラーバ δ-デルタ種» → «ビブラーバ», δ. */
+export function deltaParts(name: string): { name: string; delta: boolean } {
+  const normalized = name.normalize('NFKC');
+  DELTA_MARKS.lastIndex = 0;
+  const delta = DELTA_MARKS.test(normalized);
+  DELTA_MARKS.lastIndex = 0;
+  return { name: normalized.replace(DELTA_MARKS, ' ').replace(/\s+/g, ' ').trim(), delta };
+}
+
 export function searchName(name: string): string {
-  let result = name.normalize('NFKC').trim();
+  let result = deltaParts(name).name;
   for (let i = 0; i < 2; i++) result = result.replace(MECHANICS, '').trim();
   return result;
+}
+
+/** Кана, которые модель путает: со знаками озвончения и без, маленькие и обычные. */
+const KANA_GROUPS = [
+  'カガ', 'キギ', 'クグ', 'ケゲ', 'コゴ', 'サザ', 'シジ', 'スズ', 'セゼ', 'ソゾ', 'タダ', 'チヂ', 'ツヅッ', 'テデ', 'トド',
+  'ハバパ', 'ヒビピ', 'フブプ', 'ヘベペ', 'ホボポ', 'ウヴゥ', 'アァ', 'イィ', 'エェ', 'オォ', 'ヤャ', 'ユュ', 'ヨョ',
+  'かが', 'きぎ', 'くぐ', 'けげ', 'こご', 'さざ', 'しじ', 'すず', 'せぜ', 'そぞ', 'ただ', 'ちぢ', 'つづっ', 'てで', 'とど',
+  'はばぱ', 'ひびぴ', 'ふぶぷ', 'へべぺ', 'ほぼぽ', 'やゃ', 'ゆゅ', 'よょ',
+];
+const KANA_ALTERNATIVES = new Map<string, string[]>(
+  KANA_GROUPS.flatMap((group) => [...group].map((kana) => [kana, [...group].filter((other) => other !== kana)] as const)),
+);
+
+/**
+ * Варианты японского имени, отличающиеся одной каной: знак озвончения потерян или лишний,
+ * маленькая кана вместо обычной. Модель так ошибается на мелком шрифте: «ソロア» вместо «ゾロア».
+ * Не больше `limit` вариантов, по порядку знаков.
+ */
+export function kanaVariants(name: string, limit = 24): string[] {
+  const chars = [...name];
+  const variants: string[] = [];
+  chars.forEach((char, index) => {
+    for (const other of KANA_ALTERNATIVES.get(char) ?? []) {
+      if (variants.length < limit) variants.push([...chars.slice(0, index), other, ...chars.slice(index + 1)].join(''));
+    }
+  });
+  return variants;
 }
 
 /** Последнее слово имени: запасной поиск, если полное имя прочитано с ошибкой. */
@@ -144,7 +281,13 @@ export function coreName(name: string): string {
  * Иначе «Mega Gengar ex» и «Mega Venusaur ex» похожи на 0.71 только за счёт общих частей.
  */
 export function namesMatch(a: string, b: string): number {
-  return Math.min(nameSimilarity(a, b), nameSimilarity(coreName(a), coreName(b)));
+  // Уровень («Trapinch LV.9») напечатан рядом с именем, но в базе имя без него
+  const level = /[\s-]*lv\.?\s?\d+$/i;
+  // Пометки δ сравниваются отдельно: «ビブラーバ δ-デルタ種» и «ビブラバ（デルタ種）» — одно имя, а δ и не-δ — нет
+  const [da, db] = [deltaParts(a), deltaParts(b)];
+  const [left, right] = [da.name.replace(level, ''), db.name.replace(level, '')];
+  const score = Math.min(nameSimilarity(left, right), nameSimilarity(coreName(left), coreName(right)));
+  return da.delta === db.delta ? score : Math.min(score, 0.75);
 }
 
 /** Карта из базы для сверки имени: имя, язык каталога и английское имя, если база его знает. */
@@ -212,9 +355,38 @@ export const MODEL_TRUST = 0.7;
  */
 export const MAX_OPTIONS = 20;
 
-/** Лучшие первыми, при равной оценке — из более свежего сета. */
-function byScore(a: Candidate, b: Candidate): number {
-  return b.score - a.score || (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '');
+/** Печать — заведомо другая карта: другой HP. Не выбирается сама и стоит в конце. Атаки сюда не входят (см. attackMismatch). */
+export function otherCard(candidate: Pick<Candidate, 'statMismatch'>): boolean {
+  return Boolean(candidate.statMismatch);
+}
+
+/**
+ * Совпадают ли атаки на карте с атаками печати: true — хотя бы одна, false — атаки обеих известны и
+ * ни одна не совпала, null — сравнить нечего. Английские имена печати (TCGplayer) сравниваются с
+ * английскими именами, которые назвала модель, японские (TCGdex новых сетов) — с напечатанными.
+ */
+export function attacksAgree(detected: Pick<DetectedCard, 'attacks'>, candidate: Pick<Candidate, 'attacks'>): boolean | null {
+  const theirs = candidate.attacks?.names.filter(Boolean) ?? [];
+  const ours = (detected.attacks ?? [])
+    .map((attack) => (candidate.attacks?.lang === 'en' ? attack.englishName : attack.name))
+    .filter((name): name is string => Boolean(name));
+  if (theirs.length === 0 || ours.length === 0) return null;
+  // Сверяются и напечатанные, и английские имена: модель бывает права в одном и ошибается в другом
+  // (かがやくリザードン: «バーニングダーク» неверно, «Combustion Blast» верно)
+  const all = [...ours, ...(detected.attacks ?? []).flatMap((attack) => [attack.name, attack.englishName ?? ''])].filter(Boolean);
+  return all.some((name) => theirs.some((other) => nameSimilarity(name, other) >= 0.75));
+}
+
+/**
+ * Лучшие первыми, при равной оценке — из более свежего сета. Печать с другим HP или другими атаками —
+ * всегда после остальных, как бы ни совпало имя: это другая карта.
+ */
+export function byScore(a: Candidate, b: Candidate): number {
+  return (
+    Number(otherCard(a)) - Number(otherCard(b)) ||
+    b.score - a.score ||
+    (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '')
+  );
 }
 
 /**
@@ -230,6 +402,7 @@ export function decide(candidates: Candidate[], confidence = 1): Decision {
     confidence >= MODEL_TRUST &&
     !best.approximate &&
     !best.weak &&
+    !otherCard(best) &&
     best.score >= READY_SCORE &&
     (!second || best.score - second.score >= 0.12)
   ) {

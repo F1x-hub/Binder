@@ -1,3 +1,4 @@
+import type { ArtCard } from '@/lib/card-art';
 import { energy, type CardFacts } from '@/lib/card-facts';
 import { CONDITIONS, setKey, type Condition, type OwnedCard, type Variant } from '@/lib/collection';
 import { pluralWord, rarityLabel, type WordForms } from '@/lib/format';
@@ -451,15 +452,23 @@ export const PAGES_PER_SPREAD = 2;
 export type Pocket<T> =
   | { kind: 'card'; key: string; card: T }
   /** Карта сета, которой нет в альбоме: её скан без цвета, а нет скана — пустой карман с номером */
-  | { kind: 'missing'; key: string; number: string; name: string; image?: string; limitless?: LimitlessRef | null }
+  | { kind: 'missing'; key: string; number: string; name: string; image?: string; limitless?: LimitlessRef | null; art?: ArtCard | null }
   /** Пустой карман в конце последней страницы */
   | { kind: 'blank'; key: string };
 
 /**
  * Карта из списка сета: TCGdex или, у сетов вне TCGdex, Limitless (src/lib/limitless-set.ts).
- * image — скан TCGdex, limitless — где взять скан в Limitless; у недостающей карты он показывается без цвета.
+ * image — скан TCGdex, limitless — где взять скан в Limitless, art — что известно о карте, чтобы найти
+ * скан в сети (src/lib/card-art.ts); у недостающей карты скан показывается без цвета.
  */
-export type ChecklistCard = { id: string; localId: string; name: string; image?: string; limitless?: LimitlessRef | null };
+export type ChecklistCard = {
+  id: string;
+  localId: string;
+  name: string;
+  image?: string;
+  limitless?: LimitlessRef | null;
+  art?: ArtCard | null;
+};
 
 export function cardPockets<T extends Pick<AlbumCard, 'docId'>>(cards: readonly T[]): Pocket<T>[] {
   return cards.map((card) => ({ kind: 'card', key: card.docId, card }));
@@ -494,6 +503,7 @@ export function checklistPockets<T extends AlbumCard>(
         name: item.name,
         ...(item.image ? { image: item.image } : {}),
         ...(item.limitless ? { limitless: item.limitless } : {}),
+        ...(item.art ? { art: item.art } : {}),
       });
       continue;
     }

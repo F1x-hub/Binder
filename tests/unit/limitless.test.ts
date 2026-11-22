@@ -27,10 +27,22 @@ describe('адрес скана в Limitless', () => {
     expect(limitlessImage({ region: 'en', set: 'OBF', number: '125' }, 'XS')).toBe(`${CDN}/tpci/OBF/OBF_125_R_EN_XS.png`);
   });
 
-  it('странный код сета или буквенный английский номер — без адреса', () => {
+  it('японские промо: у TCGdex «SV-P» и «M-P», у Limitless «SVP» и «MP»', () => {
+    expect(limitlessImage({ region: 'jp', set: 'SV-P', number: '134' }, 'SM')).toBe(`${CDN}/tpc/SVP/SVP_134_R_JP_SM.png`);
+    expect(limitlessImage({ region: 'jp', set: 'M-P', number: '001' }, 'XS')).toBe(`${CDN}/tpc/MP/MP_1_R_JP_XS.png`);
+  });
+
+  it('английские подсеты: код до двоеточия, номер — буквы и число без нулей', () => {
+    expect(limitlessImage({ region: 'en', set: 'SHF:SV', number: 'SV001' }, 'SM')).toBe(`${CDN}/tpci/SHF/SHF_SV1_R_EN_SM.png`);
+    expect(limitlessImage({ region: 'en', set: 'ASR', number: 'TG05' }, 'SM')).toBe(`${CDN}/tpci/ASR/ASR_TG5_R_EN_SM.png`);
+    expect(limitlessImage({ region: 'en', set: 'CRZ:GG', number: 'GG01' }, 'LG')).toBe(`${CDN}/tpci/CRZ/CRZ_GG1_R_EN_LG.png`);
+  });
+
+  it('странный код сета или номер — без адреса', () => {
     expect(limitlessImage({ region: 'jp', set: '../etc', number: '1' }, 'SM')).toBeNull();
     expect(limitlessImage({ region: 'jp', set: 'MBG', number: '' }, 'SM')).toBeNull();
-    expect(limitlessImage({ region: 'en', set: 'ASR', number: 'TG05' }, 'SM')).toBeNull();
+    expect(limitlessImage({ region: 'en', set: 'SVP', number: 'SWSH-074' }, 'SM')).toBeNull();
+    expect(limitlessImage({ region: 'en', set: ':TG', number: 'TG01' }, 'SM')).toBeNull();
   });
 });
 
@@ -49,6 +61,25 @@ describe('где искать скан кандидата', () => {
       set: 'MEP',
       number: '073',
     });
+  });
+
+  it('сеты, у которых код Limitless другой: BW8a по имени сета, совпадающее написание другого сета — не брать', () => {
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'BW8a', setName: 'ライデンナックル', setCode: null, localId: '5' })).toEqual({
+      region: 'jp',
+      set: 'BW8n',
+      number: '5',
+    });
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'XY8b', setName: '赤い閃光', setCode: null, localId: '1' })?.set).toBe('XY8r');
+    // «XY8b» у Limitless — «青い衝撃», а у TCGdex — «赤い閃光»: без имени сета скан был бы чужим
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'XY8b', setCode: null, localId: '1' })).toBeNull();
+    // Код из самого Limitless не переводится
+    expect(candidateLimitless({ source: 'limitless', lang: 'ja', setId: 'XY8b', setCode: null, localId: '1' })?.set).toBe('XY8b');
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'SV-P', setName: 'プロモカード', setCode: null, localId: '134' })?.set).toBe('SVP');
+    // Сетов до BW у Limitless нет: не тратим запрос на заведомый 403
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'PCG5', setCode: null, localId: '65' })).toBeNull();
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'PMCG1', setCode: null, localId: '1' })).toBeNull();
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'BW1', setCode: null, localId: '1' })?.set).toBe('BW1');
+    expect(candidateLimitless({ source: 'tcgdex', lang: 'ja', setId: 'M2', setCode: null, localId: '88' })?.set).toBe('M2');
   });
 
   it('тайваньской карты в Limitless нет', () => {

@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { cardArt, checklistArt } from '@/lib/card-art';
 import { catalog } from '@/lib/catalog';
 import { setKey } from '@/lib/collection';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { htmlLang, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
-import type { LimitlessRef } from '@/lib/limitless';
+import { tcgdexJaLimitless, type LimitlessRef } from '@/lib/limitless';
 import { limitlessChecklist, limitlessSetCards, outOfBaseSet, printedNumberId } from '@/lib/limitless-set';
 import {
   activeFilterCount,
@@ -39,9 +40,17 @@ function catalogSet(key: string | null): { lang: TcgdexLanguage; setId: string }
 }
 
 /** Где взять скан карты сета TCGdex в Limitless, если в TCGdex его нет (как у карт альбома в useCardViews). */
-function checklistLimitless(lang: TcgdexLanguage, setId: string, abbreviation: string | undefined, localId: string): LimitlessRef | null {
+function checklistLimitless(
+  lang: TcgdexLanguage,
+  set: { id: string; name: string; abbreviation?: { official?: string } },
+  localId: string,
+): LimitlessRef | null {
   if (!localId) return null;
-  if (lang === 'ja') return { region: 'jp', set: setId, number: localId };
+  const abbreviation = set.abbreviation?.official;
+  if (lang === 'ja') {
+    const code = tcgdexJaLimitless(set.id, set.name);
+    return code ? { region: 'jp', set: code, number: localId } : null;
+  }
   if (lang === 'en' && abbreviation) return { region: 'en', set: abbreviation, number: localId };
   return null;
 }
@@ -67,7 +76,8 @@ function useChecklist(key: string | null): ChecklistCard[] | null {
               localId: card.localId,
               name: card.name,
               ...(card.image ? { image: card.image } : {}),
-              limitless: checklistLimitless(set.lang, set.setId, detail.abbreviation?.official, card.localId),
+              limitless: checklistLimitless(set.lang, detail, card.localId),
+              art: checklistArt(set.lang, { id: set.setId, name: detail.name, abbreviation: detail.abbreviation?.official }, card),
             })),
         )
       : limitlessSetCards(outside!).then((cards) => (cards ? limitlessChecklist(cards) : null));
@@ -276,12 +286,13 @@ function BinderPage({
           );
           return (
             <li key={pocket.key} className={styles.slot}>
-              {/* Скан карты, которой нет в альбоме, — без цвета; нет скана — пустой карман с номером */}
-              {pocket.image || pocket.limitless ? (
+              {/* Скан карты, которой нет в альбоме (из базы или найденный в сети), — без цвета; нет скана — пустой карман с номером */}
+              {pocket.image || pocket.limitless || cardArt.covers(pocket.art) ? (
                 <div className={styles.missingCover} aria-hidden="true">
                   <CardImage
                     image={pocket.image}
                     limitless={pocket.limitless}
+                    art={pocket.art}
                     name={pocket.name}
                     fallback={emptyPocket}
                   />

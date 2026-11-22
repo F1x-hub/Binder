@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { viewArt } from '@/lib/card-art';
 import { formatCardPrice } from '@/lib/format';
 import { LANGUAGE_LABELS, htmlLang } from '@/lib/languages';
 import { displayNames } from '@/lib/names';
@@ -34,6 +35,7 @@ export function FriendCardViewer({ view, owner, mine, onClose }: Props) {
     names && {
       image: view.image,
       limitless: view.limitless,
+      art: viewArt(view),
       thumb: view.thumb,
       name: names.primary,
       number: numberLabel(view),

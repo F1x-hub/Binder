@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { likenessOf, lookVerdict, photoLooks, rankByLook, type Look } from '@/lib/card-look';
-import { catalog, findCandidates } from '@/lib/catalog';
+import { LOOK_FLOOR, LOOK_LEAD, LOOK_LIKELY, likenessOf, lookVerdict, photoLooks, rankByLook, type Look } from '@/lib/card-look';
+import { catalog, findByStats, findCandidates } from '@/lib/catalog';
 import {
+  NO_NUMBER,
   PRINTED_LIMITS,
   addToCollection,
   customCard,
@@ -11,10 +12,10 @@ import {
   type Variant,
 } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
-import { loadDeepseekKey, recognizeCards, recognizeErrorMessage } from '@/lib/deepseek';
+import { loadDeepseekKey, mergePasses, recognizeCards, recognizeErrorMessage, rereadCards } from '@/lib/deepseek';
 import { albumDocId } from '@/lib/languages';
-import { decide, type Candidate, type Decision, type DetectedCard } from '@/lib/matching';
-import { PhotoError, cropCard, preparePhoto } from '@/lib/photo';
+import { byScore, decide, otherCard, statsAgree, type Candidate, type Decision, type DetectedCard, type EnergyType } from '@/lib/matching';
+import { PhotoError, cropCard, preparePhoto, readingCrops } from '@/lib/photo';
 import { loadJapanesePrices, type JapaneseRef } from '@/lib/jp-prices';
 import { activeClubKeys } from '@/lib/club-keys';
 import { loadPrices, priceKey, type CardPrice } from '@/lib/prices';
@@ -22,6 +23,7 @@ import type { CardDetail } from '@/lib/tcgdex';
 import { cropPhoto, queuePhotos } from '@/lib/my-photos';
 import { saveThumb } from '@/lib/thumbnails';
 import { mergePrice } from '@/lib/useCardViews';
+import { scanReport, type PhotoLog } from '@/scan/scan-report';
 
 export type Photo = {
   id: string;
@@ -83,7 +85,7 @@ export function printedOf(detected: DetectedCard): PrintedCard {
   return {
     name: detected.name.slice(0, PRINTED_LIMITS.name),
     englishName: clip(detected.englishName, PRINTED_LIMITS.englishName),
-    number: detected.number.slice(0, PRINTED_LIMITS.number),
+    number: detected.number?.slice(0, PRINTED_LIMITS.number) ?? NO_NUMBER,
     total: clip(detected.total, PRINTED_LIMITS.total),
     setCode: clip(detected.setCode, PRINTED_LIMITS.setCode),
   };
@@ -96,6 +98,19 @@ export function printedOf(detected: DetectedCard): PrintedCard {
 export function toNewCard(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'thumb'>): { card: NewCard; thumb: string | null } {
   const lang = item.detected.language;
   const { pick } = item;
+  if (pick?.source === 'tcgplayer') {
+    // Печать из японского каталога TCGplayer: в альбом идёт напечатанное, но номер, число карт,
+    // английское имя и код промо — из TCGplayer: по ним src/lib/card-art.ts найдёт обложку
+    const printed: PrintedCard = {
+      ...printedOf(item.detected),
+      englishName: clip(pick.englishName ?? item.detected.englishName, PRINTED_LIMITS.englishName),
+      number: pick.localId.slice(0, PRINTED_LIMITS.number),
+      total: clip(pick.setCode ?? (pick.printedTotal ? String(pick.printedTotal).padStart(3, '0') : null), PRINTED_LIMITS.total),
+      setCode: clip(pick.setCode, PRINTED_LIMITS.setCode),
+    };
+    const { docId, setId } = customCard(lang, printed);
+    return { card: { docId, setId, lang, variant: variantFor(item.detected, undefined), printed }, thumb: pick.image ? null : item.thumb };
+  }
   if (pick?.source === 'limitless' || pick?.source === 'asia') {
     // Карты нет в TCGdex: в альбом идёт напечатанное, но имя и код сета — сверенные с Limitless
     // (японские) или с официальным сайтом Pokémon Asia (тайваньские)
@@ -129,10 +144,42 @@ export function photoOnly(item: Pick<ScanItem, 'pick'>): boolean {
   return !item.pick || (!item.pick.image && item.pick.source !== 'limitless');
 }
 
+/**
+ * Второй проход для фото с несколькими картами (страница биндера): каждая карта вырезается
+ * по рамке первого прохода из исходного файла, увеличивается до ~1000 px и читается заново.
+ * На общем фото у карты слишком мало пикселей: мелкий номер и код сета не читаются, имена
+ * соседних карт путаются. Прочитанное с вырезки заменяет первый проход, рамка остаётся;
+ * рубашка выбрасывается; где второй проход не удался, остаётся первый.
+ */
+export async function readEachCard(key: string, file: Blob, detected: DetectedCard[], log?: PhotoLog): Promise<DetectedCard[]> {
+  if (detected.length < 2) return detected;
+  const crops = await readingCrops(file, detected.map((card) => card.box));
+  if (crops.every((crop) => crop === null)) return detected;
+  const rereads = await rereadCards(key, crops, (batch) => log?.secondPass.push(batch));
+  return mergePasses(detected, rereads);
+}
+
+/**
+ * Кандидаты для прочитанной карты. Если два прохода назвали её по-разному (`alt`), ищутся оба
+ * чтения, и ни один кандидат не узнаётся сам по оценке (weak): какое чтение верное, решают HP
+ * и сходство с фото. HP и тип каждого кандидата сверены с тем чтением, по которому он найден.
+ */
+export async function candidatesOf(card: DetectedCard): Promise<Candidate[]> {
+  const main = await findCandidates(card);
+  if (!card.alt) return main;
+  const other = await findCandidates({ ...card.alt, box: card.box }).catch(() => []);
+  const byId = new Map<string, Candidate>();
+  for (const candidate of [...main, ...other]) {
+    const known = byId.get(candidate.cardId);
+    if (!known || byScore(candidate, known) < 0) byId.set(candidate.cardId, { ...candidate, weak: true });
+  }
+  return [...byId.values()].sort(byScore);
+}
+
 /** Поиск в базе; если база не ответила, карта не найдена, но искать можно снова. */
-async function search(card: DetectedCard): Promise<{ decision: Decision; failed: boolean }> {
+export async function search(card: DetectedCard): Promise<{ decision: Decision; failed: boolean }> {
   try {
-    return { decision: decide(await findCandidates(card), card.confidence), failed: false };
+    return { decision: decide(await candidatesOf(card), card.confidence), failed: false };
   } catch {
     return { decision: { status: 'not-found' }, failed: true };
   }
@@ -152,27 +199,157 @@ function fromDecision(
 }
 
 /**
+ * Имя, похоже, прочитано неверно: на карте прочитаны HP и тип, а у каждой печати этого имени HP
+ * известен и расходится (ゾロア HP 70 прочитана как «ソルロック», у печатей Solrock HP 110). Или печатей
+ * с таким именем нет вовсе. Печать с неизвестным HP (у карточки нет поля) — не расхождение.
+ * Тогда сканер ищет карту по HP, типу и художнику (findByStats).
+ */
+export function nameMisread(detected: Pick<DetectedCard, 'hp' | 'type'>, options: readonly Candidate[]): boolean {
+  if (!detected.hp || !detected.type) return false;
+  const named = options.filter((option) => !option.byStats);
+  return named.length === 0 || named.every((option) => Boolean(option.hp) && statsAgree(detected, option) === false);
+}
+
+const TYPE_LABELS: Record<EnergyType, string> = {
+  Grass: 'трава',
+  Fire: 'огонь',
+  Water: 'вода',
+  Lightning: 'молния',
+  Psychic: 'психика',
+  Fighting: 'боевой',
+  Darkness: 'тьма',
+  Metal: 'металл',
+  Fairy: 'фея',
+  Dragon: 'дракон',
+  Colorless: 'бесцветный',
+};
+
+/**
+ * Пояснение к выбору, если ни одна печать прочитанного имени не сошлась по HP и типу:
+ * «На карте HP 70, а у печатей «ソルロック» — 110: имя, похоже, прочитано неверно». Если по HP
+ * и типу нашлись похожие на фото карты, сказано, что они ниже; если нет — что такой печати в
+ * базе, может быть, нет (フライゴン HP 100 эпохи ex). null — пояснять нечего.
+ */
+export function misreadNote(
+  detected: Pick<DetectedCard, 'name' | 'hp' | 'type'>,
+  options: readonly Candidate[],
+): string | null {
+  const named = options.filter((option) => !option.byStats && option.hp);
+  if (!detected.hp || named.length === 0 || !nameMisread(detected, options)) return null;
+  const hps = [...new Set(named.map((option) => option.hp!))].sort((a, b) => b - a);
+  const theirs = hps.length > 3 ? `${hps.slice(0, 3).join(', ')} и другие` : hps.join(', ');
+  const sameHp = hps.includes(detected.hp);
+  const kind = detected.type ? ` и типом «${TYPE_LABELS[detected.type]}»` : '';
+  const ours = detected.type ? `HP ${detected.hp}, тип «${TYPE_LABELS[detected.type]}»` : `HP ${detected.hp}`;
+  // Печать с тем же HP разошлась по типу: так и сказать, иначе HP выглядел бы совпавшим
+  const head = `На карте ${ours}, а у печатей «${detected.name}» — HP ${theirs}${sameHp ? ' и другой тип' : ''}`;
+  return options.some((option) => option.byStats)
+    ? `${head}: имя, похоже, прочитано неверно. Ниже — карты с HP ${detected.hp}${kind}, похожие на фото.`
+    : `${head}: такой печати в базе может не быть, или имя прочитано неверно. Найди карту поиском или добавь как напечатана.`;
+}
+
+/** Почти одинаковое сходство с фото: одна картинка у двух печатей (обычная и голо промо 032 и 033/ADV-P). */
+const LOOK_TIE = 0.05;
+
+/**
+ * Если два соседних варианта похожи на фото почти одинаково (разница меньше LOOK_TIE), выше тот, чья
+ * оценка заметно больше (на 0.1 и больше: обычно совпал прочитанный номер). フライゴン HP 120 «033»:
+ * 032/ADV-P (без голо) — 0.807, 033/ADV-P (голо) — 0.769, у 033 номер совпал — он первый.
+ */
+export function breakLookTies(options: readonly Candidate[], likeness: Record<string, number>): Candidate[] {
+  const result = [...options];
+  for (let index = 0; index + 1 < result.length; index++) {
+    const [a, b] = [result[index]!, result[index + 1]!];
+    const [la, lb] = [likeness[a.cardId], likeness[b.cardId]];
+    if (la === undefined || lb === undefined || la - lb >= LOOK_TIE || b.score - a.score < 0.1) continue;
+    result[index] = b;
+    result[index + 1] = a;
+  }
+  return result;
+}
+
+/**
+ * Какие находки поиска по HP и типу оставить. Самая похожая на фото — если она от LOOK_FLOOR (0.35)
+ * и заметно лучше следующей находки (на LOOK_LEAD, 0.12): ゾロア SV6a-072 — 0.448 против 0.228.
+ * Остальные — только от LOOK_LIKELY (0.45). Две случайные карты по 0.38 без отрыва (у フライゴン HP 100)
+ * не проходят. Не больше шести, по сходству.
+ */
+export function keptExtras(extras: readonly Candidate[], likeness: Record<string, number>): Candidate[] {
+  const ranked = extras
+    .filter((extra) => likeness[extra.cardId] !== undefined)
+    .sort((a, b) => likeness[b.cardId]! - likeness[a.cardId]!);
+  const [best, second] = ranked;
+  const leader = best && likeness[best.cardId]! >= LOOK_FLOOR && likeness[best.cardId]! - (second ? likeness[second.cardId]! : 0) >= LOOK_LEAD;
+  return ranked.filter((extra, index) => (index === 0 && leader) || likeness[extra.cardId]! >= LOOK_LIKELY).slice(0, STATS_KEEP);
+}
+
+/** Сколько карт поиска по HP и типу оставить в вариантах: только похожие на фото, лучшие. */
+const STATS_KEEP = 6;
+
+/**
+ * Варианты по сходству с фото. Карты поиска по HP и типу (`extras`) добавляются, только если
+ * заметно похожи на фото (от LOOK_LIKELY, 0.45: при 0.38 попадались случайные карты), не больше шести. Порядок — по группам, внутри группы по
+ * сходству: печати имени, не разошедшиеся по HP и типу; потом находки поиска по HP и типу;
+ * в конце печати с другим HP или типом. Печать имени с тем же HP никогда не уступает место
+ * находке по HP (поиск по HP и включается, только если таких печатей нет).
+ */
+export function orderOptions(options: readonly Candidate[], extras: readonly Candidate[], likeness: Record<string, number>): Candidate[] {
+  const have = new Set(options.map((option) => option.cardId));
+  const kept = keptExtras(
+    extras.filter((extra) => !have.has(extra.cardId)),
+    likeness,
+  );
+  const ranked = breakLookTies(rankByLook([...options, ...kept], likeness), likeness);
+  const group = (option: Candidate) => (otherCard(option) ? 2 : option.byStats ? 1 : 0);
+  return [0, 1, 2].flatMap((wanted) => ranked.filter((option) => group(option) === wanted));
+}
+
+/**
  * Что сделать с вариантами после сравнения с фото: новый порядок, самый похожий и, если он
  * выигрывает с большим отрывом, — выбрать его сам. Похожую карту (язык не узнан) — никогда:
- * она не та же карта.
+ * она не та же карта. Печать с другим HP или типом не бывает «самой похожей»: это другая карта.
+ * Ненайденная карта, у которой нашлись похожие по HP и типу, переходит к выбору.
  */
 export function applyLikeness(
   item: Pick<ScanItem, 'status' | 'options' | 'manual'>,
   likeness: Record<string, number>,
-): Pick<ScanItem, 'options' | 'likeness' | 'bestLook' | 'looking'> & {
+  extras: readonly Candidate[] = [],
+): Pick<ScanItem, 'options' | 'likeness' | 'bestLook' | 'looking' | 'status'> & {
   auto: Candidate | null;
 } {
-  const options = rankByLook(item.options, likeness);
+  const options = orderOptions(item.options, extras, likeness);
+  // Отрыв считается от всех вариантов, и с другим HP тоже: иначе печать, похожая на 0.56, «выигрывала»
+  // у пустоты, когда вторая по сходству (0.49) разошлась по HP, и выбиралась сама (ナックラー δ на
+  // странице Trapinch — печать, которой в базе нет). Самой похожей печать с другим HP не бывает.
   const verdict = lookVerdict(likeness);
-  const best = options.find((option) => option.cardId === verdict.best) ?? null;
-  const auto = verdict.sure && best && !best.approximate && item.status === 'choose' && !item.manual ? best : null;
+  const best = options.find((option) => option.cardId === verdict.best && !otherCard(option)) ?? null;
+  const status = item.status === 'not-found' && options.length > 0 ? 'choose' : item.status;
+  const auto = verdict.sure && best && !best.approximate && status === 'choose' && !item.manual ? best : null;
   return {
     options,
     likeness,
     bestLook: best?.cardId ?? null,
     looking: false,
+    status,
     auto,
   };
+}
+
+/**
+ * Сравнение вариантов с картой на фото; если имя, похоже, прочитано неверно (nameMisread),
+ * в сравнение идут и карты поиска по HP, типу и художнику (findByStats). Общая для сканера
+ * и стенда проверки на настоящих фото (.output/stand-real).
+ */
+export async function comparePhoto(
+  look: Look[],
+  detected: DetectedCard,
+  options: readonly Candidate[],
+): Promise<{ likeness: Record<string, number>; extras: Candidate[] }> {
+  const extras = nameMisread(detected, options) ? await findByStats(detected).catch(() => []) : [];
+  const have = new Set(options.map((option) => option.cardId));
+  const pool = [...options, ...extras.filter((extra) => !have.has(extra.cardId))];
+  const likeness = pool.length > 0 ? await likenessOf(look, pool).catch(() => ({})) : {};
+  return { likeness, extras };
 }
 
 export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
@@ -186,6 +363,8 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
   /** Есть ли в клубе ключи JustTCG: без них у японских карт нет цены в долларах, и сканер об этом скажет */
   const [hasPriceKey, setHasPriceKey] = useState(false);
   const working = useRef(false);
+  /** Сырые ответы модели по фото — для «Скопировать отчёт скана»; живут, пока открыт сканер */
+  const logs = useRef<Record<string, PhotoLog>>({});
   /** Карты на сейчас: сравнение с фото кончается позже и проверяет, что карту ещё не выбрали */
   const itemsNow = useRef(items);
   itemsNow.current = items;
@@ -229,7 +408,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
               () => new Map<string, CardPrice>(),
             )
           : new Map<string, CardPrice>(),
-        candidate.lang === 'ja' && !candidate.approximate
+        candidate.lang === 'ja' && !candidate.approximate && candidate.source !== 'tcgplayer'
           ? loadJapanesePrices(binderDb(), [japanese]).catch(() => new Map<string, number>())
           : new Map<string, number>(),
       ]);
@@ -260,21 +439,25 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
    * он выигрывает с большим отрывом, карта выбирается сама («Похоже на фото»), сменить можно.
    */
   const rankOptions = useCallback(
-    async (itemId: string, look: Look[] | null, options: Candidate[]) => {
-      if (!look || options.length < 2) return;
+    async (itemId: string, look: Look[] | null, detected: DetectedCard, options: Candidate[]) => {
+      if (!look || (options.length < 2 && !nameMisread(detected, options))) return;
       updateItem(itemId, () => ({ looking: true }));
-      const likeness = await likenessOf(look, options).catch(() => ({}));
+      const { likeness, extras } = await comparePhoto(look, detected, options);
+      const have = new Set(options.map((option) => option.cardId));
       const item = itemsNow.current.find((entry) => entry.id === itemId);
       if (!item) return;
-      const { auto, ...next } = applyLikeness(item, likeness);
-      updateItem(itemId, (current) =>
-        current.status === 'choose' && auto
-          ? { ...next, status: 'ready', pick: auto, byLook: true, price: null }
-          : { ...next, options: rankByLook(current.options, likeness) },
-      );
-      if (auto && item.status === 'choose') void enrich(itemId, auto, item.detected);
+      const { auto, ...next } = applyLikeness(item, likeness, extras);
+      const kept = next.options.filter((option) => option.byStats && !have.has(option.cardId));
+      updateItem(itemId, (current) => {
+        if (auto && (current.status === 'choose' || current.status === 'not-found') && !current.manual) return { ...next, status: 'ready', pick: auto, byLook: true, price: null };
+        // Человек мог уже выбрать карту, пока шло сравнение: тогда меняется только порядок
+        const options = orderOptions(current.options, extras, likeness);
+        return { ...next, options, status: current.status === 'not-found' && options.length > 0 ? 'choose' : current.status };
+      });
+      if (auto && (item.status === 'choose' || item.status === 'not-found')) void enrich(itemId, auto, item.detected);
+      if (kept.length > 0) void describeOptions(itemId, kept);
     },
-    [updateItem, enrich],
+    [updateItem, enrich, describeOptions],
   );
 
   const settle = useCallback(
@@ -283,7 +466,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
       updateItem(itemId, () => ({ ...next, searchFailed: failed }));
       if (next.pick) void enrich(itemId, next.pick, detected);
       if (next.options.length > 0) void describeOptions(itemId, next.options);
-      if (next.options.length > 1) void rankOptions(itemId, look, next.options);
+      if (next.status !== 'ready') void rankOptions(itemId, look, detected, next.options);
     },
     [updateItem, enrich, describeOptions, rankOptions],
   );
@@ -298,7 +481,12 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
       try {
         updatePhoto(photo.id, { status: 'reading' });
         const prepared = await preparePhoto(photo.file);
-        const detected = await recognizeCards(key, prepared.dataUrl);
+        const log: PhotoLog = { firstPass: null, secondPass: [] };
+        logs.current[photo.id] = log;
+        const first = await recognizeCards(key, prepared.dataUrl, (content) => {
+          log.firstPass = content;
+        });
+        const detected = await readEachCard(key, photo.file, first, log);
         if (detected.length === 0) {
           updatePhoto(photo.id, { status: 'failed', message: 'На фото не нашлось карточек' });
           return;
@@ -325,7 +513,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
           itemsNow.current = [...itemsNow.current, item];
           if (item.pick) void enrich(item.id, item.pick, card);
           if (item.options.length > 0) void describeOptions(item.id, item.options);
-          if (item.options.length > 1) void rankOptions(item.id, item.look, item.options);
+          if (item.status !== 'ready') void rankOptions(item.id, item.look, card, item.options);
         }
         updatePhoto(photo.id, { status: 'done' });
       } catch (failure) {
@@ -432,7 +620,11 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
     }
   };
 
+  /** Отчёт скана без картинок (src/scan/scan-report.ts): владелец пришлёт его, и ошибка уйдёт в тесты. */
+  const report = () => scanReport(photos, items, logs.current);
+
   const reset = () => {
+    logs.current = {};
     setItems([]);
     setPhotos([]);
     setAdded(null);
@@ -463,5 +655,6 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
     setKeepPhoto,
     addAll,
     reset,
+    report,
   };
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth-state';
+import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
 import { CARD_FORMS, DECK_FORMS, SET_FORMS, formatCardPrice, formatInteger, formatUsd, pluralWord, type WordForms } from '@/lib/format';
 import { displayNames } from '@/lib/names';
@@ -124,6 +125,7 @@ export function Home({ onScan, onSettings }: Props) {
                       <CardImage
                         image={card.image}
                         limitless={card.limitless}
+                        art={viewArt(card)}
                         thumb={card.thumb}
                         name={displayNames(card.name, card.englishName).primary}
                         number={card.localId}

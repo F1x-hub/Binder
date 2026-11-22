@@ -39,6 +39,64 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
   return { dataUrl: canvas.toDataURL('image/jpeg', 0.85), canvas };
 }
 
+/** Высота вырезки карты для второго прохода: мелкий номер и код сета становятся читаемыми. */
+const READ_HEIGHT = 1000;
+/** Больше этого вырезка не растягивается: из совсем мелкой карты пикселей не добавить. */
+const READ_MAX_UPSCALE = 4;
+/** Запас вокруг рамки модели для второго прохода: рамка бывает уже карты и срезает номер. */
+const READ_MARGIN = 0.08;
+
+/**
+ * Где вырезать карту для второго прохода: по рамке с запасом 8 % на сторону, в пикселях исходного фото.
+ * Слишком мелкая рамка (меньше 40 px) не годится.
+ */
+export function readRect(width: number, height: number, box: Box): Rect | null {
+  const [left, top, w, h] = box;
+  const x0 = Math.max(0, left - w * READ_MARGIN);
+  const y0 = Math.max(0, top - h * READ_MARGIN);
+  const x1 = Math.min(1, left + w * (1 + READ_MARGIN));
+  const y1 = Math.min(1, top + h * (1 + READ_MARGIN));
+  const rect = {
+    x: Math.round(x0 * width),
+    y: Math.round(y0 * height),
+    width: Math.round((x1 - x0) * width),
+    height: Math.round((y1 - y0) * height),
+  };
+  return rect.width >= 40 && rect.height >= 40 ? rect : null;
+}
+
+/**
+ * Вырезки карт для второго прохода распознавания: из исходного файла, а не из уменьшенного
+ * до 1600 px холста, каждая — около 1000 px по высоте, JPEG. На странице биндера из 9 карт
+ * у каждой на общем фото слишком мало пикселей, чтобы прочитать номер и код сета.
+ * Карта без рамки или с крошечной рамкой получает null.
+ */
+export async function readingCrops(file: Blob, boxes: Array<Box | null>): Promise<Array<string | null>> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    return boxes.map(() => null);
+  }
+  try {
+    return boxes.map((box) => {
+      const rect = box && readRect(bitmap.width, bitmap.height, box);
+      if (!rect) return null;
+      const scale = Math.min(READ_MAX_UPSCALE, READ_HEIGHT / rect.height);
+      const out = document.createElement('canvas');
+      out.width = Math.round(rect.width * scale);
+      out.height = Math.round(rect.height * scale);
+      const context = out.getContext('2d');
+      if (!context) return null;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, out.width, out.height);
+      return out.toDataURL('image/jpeg', 0.9);
+    });
+  } finally {
+    bitmap.close();
+  }
+}
+
 export type Rect = { x: number; y: number; width: number; height: number };
 
 /**
