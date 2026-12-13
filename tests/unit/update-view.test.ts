@@ -29,6 +29,7 @@ function state(change: Partial<HubState> = {}, hub: Partial<HubState['hub']> = {
     feedError: null,
     checkedAt: NOW - 10 * 60_000,
     operation: null,
+    components: {},
     phase: 'idle',
     waitingFor: [],
     lastUpdate: null,
