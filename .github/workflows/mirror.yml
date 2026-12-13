@@ -44,9 +44,8 @@ jobs:
       - name: Сайт зеркала
         run: node scripts/release/mirror.mjs prepare --dir "$RUNNER_TEMP/release" --out .update-mirror
 
-      # firebase-tools — из package.json, версия закреплена; скрипты установки выключены
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-
+      # firebase-tools 15.34.0, как в MovieList: с 15.34.1 он проверяет службы проекта через
+      # serviceusage.googleapis.com, а сервисному аккаунту это не разрешено (HTTP 403)
       - name: Выкладка
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -58,7 +57,7 @@ jobs:
           key="$RUNNER_TEMP/firebase-key.json"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
-          GOOGLE_APPLICATION_CREDENTIALS="$key" npx firebase deploy --only hosting --config firebase.updates.json --project binder-54fb1 --non-interactive
+          GOOGLE_APPLICATION_CREDENTIALS="$key" npx --yes firebase-tools@15.34.0 deploy --only hosting --config firebase.updates.json --project binder-54fb1 --non-interactive
 
       - name: Зеркало отдаёт этот релиз
         run: node scripts/release/mirror.mjs verify --dir "$RUNNER_TEMP/release"
