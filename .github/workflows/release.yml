@@ -243,3 +243,11 @@ jobs:
           done
           echo "::error::releases/latest/download/update.json — не файл Binder $VERSION."
           exit 1
+
+  # Релиз уже опубликован: сбой зеркала его не отменяет, зеркало можно выложить заново вручную (mirror.yml)
+  mirror:
+    name: Зеркало
+    needs: publish
+    uses: ./.github/workflows/mirror.yml
+    secrets:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

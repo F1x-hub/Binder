@@ -24,6 +24,14 @@ export const FEED_SIGNATURE = 'update.json.sig';
 export const MAX_NOTES = 4000;
 /** Метка канала в собранном service worker (src/lib/hub-config.ts). */
 export const CHANNEL_MARK = 'hub-channel:release';
+// Зеркало последнего релиза: сайт Firebase Hosting проекта binder-54fb1. Адреса вшиты в хаб с 2.0.1
+// (src/Hub/Core/Products.cs): хаб идёт сюда, когда GitHub не отвечает
+export const MIRROR_SITE = 'binder-54fb1-updates';
+export const MIRROR_ROOT = `https://${MIRROR_SITE}.web.app/updates/latest/`;
+export const MIRROR_ARCHIVE = 'Binder-extension-latest.zip';
+export const MIRROR_ASSET_URL = `${MIRROR_ROOT}${MIRROR_ARCHIVE}`;
+// Первый хаб, который знает зеркало Binder: хаб 2.0.0 update.json с этим адресом отвергает
+export const MIRROR_HUB_VERSION = '2.0.1';
 /** Открытый ключ релизов Binder: им хаб проверяет update.json. Закрытая половина — секрет окружения release. */
 export const publicKeyFile = join(repoRoot, 'scripts', 'release', 'keys', `${KEY_ID}.pem`);
 
@@ -267,12 +275,17 @@ export function feedOf({ version, archive, notes, minHubVersion, publishedAt = n
   if (!isStableVersion(version)) throw new Error(`Версия ${version} не вида X.Y.Z.`);
   if (!isStableVersion(minHubVersion)) throw new Error(`minHubVersion ${minHubVersion} не вида X.Y.Z.`);
   const assetName = archiveName(version);
+  const assetUrl = `https://github.com/${REPOSITORY}/releases/download/v${version}/${assetName}`;
+  // Откуда хаб берёт архив, по порядку: релиз и зеркало. Зеркало называется, только если сборка
+  // рассчитана на хаб, который его знает (minHubVersion из замка хаба)
+  const mirror = compareVersions(minHubVersion, MIRROR_HUB_VERSION) >= 0;
   return {
     schemaVersion: 2,
     extensionId: EXTENSION_ID,
     version,
     assetName,
-    assetUrl: `https://github.com/${REPOSITORY}/releases/download/v${version}/${assetName}`,
+    assetUrl,
+    ...(mirror ? { assetUrls: [assetUrl, MIRROR_ASSET_URL] } : {}),
     sha256: sha256(archive),
     size: archive.length,
     publishedAt,
@@ -286,7 +299,7 @@ export function feedOf({ version, archive, notes, minHubVersion, publishedAt = n
 export function feedProblems(feed, { version, archive }) {
   const problems = [];
   const expected = feedOf({ version, archive, notes: feed.notes, minHubVersion: isStableVersion(feed.minHubVersion) ? feed.minHubVersion : '0.0.0', publishedAt: feed.publishedAt });
-  for (const key of Object.keys(expected)) if (feed[key] !== expected[key]) problems.push(`update.json: ${key} не тот`);
+  for (const key of Object.keys(expected)) if (JSON.stringify(feed[key]) !== JSON.stringify(expected[key])) problems.push(`update.json: ${key} не тот`);
   for (const key of Object.keys(feed)) if (!(key in expected)) problems.push(`update.json: лишнее поле ${key}`);
   if (!isStableVersion(feed.minHubVersion)) problems.push('update.json: minHubVersion не вида X.Y.Z');
   if (typeof feed.publishedAt !== 'string' || Number.isNaN(Date.parse(feed.publishedAt))) problems.push('update.json: publishedAt не дата');

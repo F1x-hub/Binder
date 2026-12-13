@@ -40,6 +40,7 @@ import {
   zip,
 } from '../../scripts/release/lib.mjs';
 import { makeFeed, minHubVersion } from '../../scripts/release/make-feed.mjs';
+import { mirrorDifferences, mirrorRefusal, releaseIn, writeMirror } from '../../scripts/release/mirror.mjs';
 import { pack } from '../../scripts/release/pack.mjs';
 import { signRelease } from '../../scripts/release/sign.mjs';
 
@@ -278,22 +279,33 @@ test('файлы сборки перечисляются с вложенными
 
 test('update.json: поля схемы 2 для хаба', () => {
   const archive = zip(withMark(build()));
-  const feed = feedOf({ version: VERSION, archive, notes: '  Обновления через Extension Hub.\n', minHubVersion: '2.0.0', publishedAt: '2026-12-13T10:00:00.000Z' });
+  const feed = feedOf({ version: VERSION, archive, notes: '  Обновления через Extension Hub.\n', minHubVersion: '2.0.1', publishedAt: '2026-12-13T10:00:00.000Z' });
   assert.deepEqual(feed, {
     schemaVersion: 2,
     extensionId: EXTENSION_ID,
     version: VERSION,
     assetName: 'Binder-extension-0.2.0.zip',
     assetUrl: 'https://github.com/F1x-hub/Binder/releases/download/v0.2.0/Binder-extension-0.2.0.zip',
+    assetUrls: [
+      'https://github.com/F1x-hub/Binder/releases/download/v0.2.0/Binder-extension-0.2.0.zip',
+      'https://binder-54fb1-updates.web.app/updates/latest/Binder-extension-latest.zip',
+    ],
     sha256: sha256(archive),
     size: archive.length,
     publishedAt: '2026-12-13T10:00:00.000Z',
     productId: 'binder',
     keyId: KEY_ID,
-    minHubVersion: '2.0.0',
+    minHubVersion: '2.0.1',
     notes: 'Обновления через Extension Hub.',
   });
   assert.deepEqual(feedProblems(feed, { version: VERSION, archive }), []);
+  // Сборка под хаб 2.0.0 зеркала не называет: тот хаб такой update.json отверг бы
+  const old = feedOf({ version: VERSION, archive, notes: '', minHubVersion: '2.0.0' });
+  assert.equal(old.assetUrls, undefined);
+  assert.deepEqual(feedProblems(old, { version: VERSION, archive }), []);
+  assert.ok(feedProblems({ ...old, assetUrls: feed.assetUrls }, { version: VERSION, archive }).length > 0);
+  const { assetUrls: _, ...withoutMirror } = feed;
+  assert.ok(feedProblems(withoutMirror, { version: VERSION, archive }).length > 0);
   assert.equal(feedOf({ version: VERSION, archive, notes: 'я'.repeat(5000), minHubVersion: '2.0.0' }).notes.length, 4000);
   assert.throws(() => feedOf({ version: '0.2', archive, minHubVersion: '2.0.0' }));
   assert.throws(() => feedOf({ version: VERSION, archive, minHubVersion: '2' }));
@@ -301,7 +313,7 @@ test('update.json: поля схемы 2 для хаба', () => {
 
 test('update.json, который не сходится с архивом, виден', () => {
   const archive = zip(withMark(build()));
-  const feed = feedOf({ version: VERSION, archive, notes: '', minHubVersion: '2.0.0' });
+  const feed = feedOf({ version: VERSION, archive, notes: '', minHubVersion: '2.0.1' });
   const changes = [
     { sha256: sha256(Buffer.from('другой архив')) },
     { size: archive.length + 1 },
@@ -310,6 +322,9 @@ test('update.json, который не сходится с архивом, ви�
     { productId: 'movielist' },
     { keyId: 'binder-2' },
     { assetUrl: 'https://example.com/Binder-extension-0.2.0.zip' },
+    { assetUrls: [feed.assetUrl] },
+    { assetUrls: [feed.assetUrl, 'https://movielistdb-13208-updates.web.app/updates/latest/MovieList-extension-latest.zip'] },
+    { assetUrls: [feed.assetUrls[1], feed.assetUrls[0]] },
     { schemaVersion: 1 },
     { minHubVersion: 'последний' },
     { publishedAt: 'вчера' },
@@ -336,7 +351,7 @@ function releaseFolder({ notes = 'Что нового.' } = {}) {
   const folder = folderOf(build());
   const out = join(emptyFolder(), 'release');
   pack({ folder, version: VERSION, out });
-  makeFeed({ folder: out, version: VERSION, notes, hubVersion: '2.0.0', publishedAt: '2026-12-13T10:00:00.000Z' });
+  makeFeed({ folder: out, version: VERSION, notes, hubVersion: '2.0.1', publishedAt: '2026-12-13T10:00:00.000Z' });
   return out;
 }
 
@@ -378,6 +393,55 @@ test('релиз другой версии под этим тегом не сх�
   const out = releaseFolder();
   signRelease({ folder: out, version: VERSION, privateKeyPem: privatePem, publicKeyPem: publicPem });
   assert.ok(releaseProblems(out, { version: '0.2.1', publicKeyPem: publicPem }).length > 0);
+});
+
+test('зеркало: сайт из сверенного релиза, архив под постоянным именем', () => {
+  const out = releaseFolder();
+  signRelease({ folder: out, version: VERSION, privateKeyPem: privatePem, publicKeyPem: publicPem });
+  const feed = releaseIn(out, publicPem);
+  assert.equal(feed.version, VERSION);
+  const site = join(emptyFolder(), 'site');
+  writeMirror(out, site, feed);
+  assert.deepEqual(readdirSync(site).sort(), ['index.html', 'updates']);
+  const latest = join(site, 'updates', 'latest');
+  assert.deepEqual(readdirSync(latest).sort(), ['Binder-extension-latest.zip', FEED, FEED_SIGNATURE].sort());
+  assert.ok(readFileSync(join(latest, 'Binder-extension-latest.zip')).equals(readFileSync(join(out, archiveName(VERSION)))));
+  assert.equal(readFileSync(join(latest, FEED), 'utf8'), readFileSync(join(out, FEED), 'utf8'));
+  // Адрес архива на зеркале — тот, что update.json называет вторым
+  assert.equal(feed.assetUrls[1], 'https://binder-54fb1-updates.web.app/updates/latest/Binder-extension-latest.zip');
+  assert.throws(() => writeMirror(out, site, feed), /не пуста/);
+});
+
+test('зеркало: неподписанный и подменённый релиз на сайт не идёт', () => {
+  const unsigned = releaseFolder();
+  assert.throws(() => releaseIn(unsigned, publicPem), /не сходится/);
+  const forged = releaseFolder();
+  signRelease({ folder: forged, version: VERSION, privateKeyPem: privatePem, publicKeyPem: publicPem });
+  writeFileSync(join(forged, FEED_SIGNATURE), signText(strangerPem, readFileSync(join(forged, FEED), 'utf8')));
+  assert.throws(() => releaseIn(forged, publicPem), /подпись update\.json не проходит/);
+  assert.throws(() => releaseIn(emptyFolder(), publicPem), /Нет .*update\.json/);
+});
+
+test('зеркало: шаг назад и другой архив той же версии не кладутся', () => {
+  const feed = { version: '0.2.1', sha256: 'a'.repeat(64) };
+  assert.equal(mirrorRefusal(null, feed), null);
+  assert.equal(mirrorRefusal({ мусор: true }, feed), null);
+  assert.equal(mirrorRefusal({ version: '0.2.0', sha256: 'b'.repeat(64) }, feed), null);
+  assert.equal(mirrorRefusal({ version: '0.2.1', sha256: 'a'.repeat(64) }, feed), null);
+  assert.match(mirrorRefusal({ version: '0.2.1', sha256: 'b'.repeat(64) }, feed), /другим архивом/);
+  assert.match(mirrorRefusal({ version: '0.10.0', sha256: 'b'.repeat(64) }, feed), /шагом назад/);
+});
+
+test('зеркало: сверка того, что оно отдаёт, с релизом', async () => {
+  const out = releaseFolder();
+  signRelease({ folder: out, version: VERSION, privateKeyPem: privatePem, publicKeyPem: publicPem });
+  const feed = releaseIn(out, publicPem);
+  const site = join(emptyFolder(), 'site');
+  writeMirror(out, site, feed);
+  const served = (name) => readFileSync(join(site, 'updates', 'latest', name));
+  assert.deepEqual(await mirrorDifferences(out, feed, served), []);
+  assert.deepEqual(await mirrorDifferences(out, feed, () => null), [FEED, FEED_SIGNATURE, 'Binder-extension-latest.zip']);
+  assert.deepEqual(await mirrorDifferences(out, feed, (name) => (name === FEED ? Buffer.from('{}') : served(name))), [FEED]);
 });
 
 test('minHubVersion — версия хаба из hub/hub.lock.json', () => {
