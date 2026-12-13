@@ -151,10 +151,13 @@ test('в архив не идут карты исходников и файлы 
 });
 
 test('поиск секретов не срабатывает на чистой сборке', () => {
+  // Ненастоящий ключ Firebase собирается из частей: целиком в исходнике его находит
+  // проверка секретов GitHub и открывает тревогу «Google API Key»
+  const firebaseKey = ['AIza', 'SyA0123456789abcdefghijklmnopqrstuv'].join('');
   const clean = build({
     extra: {
       'chunks/ui.js': 'a.style="mask-image:none;-webkit-mask-image:none";placeholder="tcg_…";const u="https://raw.githubusercontent.com/duanxr/PTCG-CHS-Datasets/main/ptcg_chs_infos.json";const risk-level=1;',
-      'chunks/firebase.js': 'const apiKey="AIzaSyA0123456789abcdefghijklmnopqrstuv";const projectId="binder-54fb1";',
+      'chunks/firebase.js': `const apiKey="${firebaseKey}";const projectId="binder-54fb1";`,
       'chunks/admin.js': 'const KEY=/^[A-Za-z0-9_-]{8,200}$/;label="tcg_••••a1b2";help="ключ вида sk-… вводит участник";',
     },
   });
