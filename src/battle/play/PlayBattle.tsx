@@ -4,8 +4,9 @@
  * пуста. Бот ходит с паузой после того, как доиграла анимация его прошлого действия.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import type { BattleAction, BattleCard, BattleEvent, PlayerId } from '../contract';
-import { registerStandardScripts } from '../engine';
+import { apply, registerStandardScripts } from '../engine';
 import { Hud, type Banner, type Popup } from '../hud/Hud';
 import { anchorKeyOf } from '../hud/derive';
 import type { Notice } from '../hud/PlayControls';
@@ -106,6 +107,8 @@ export function PlayBattle({ book, decks, opponent, onChangeDecks, onExit }: Pla
   const [notices, setNotices] = useState<Notice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [gameOver, setGameOver] = useState<{ win: boolean; title: string; sub: string } | null>(null);
+  // Партия живёт в памяти вкладки: пока она идёт, Binder не перезагружается на новую версию
+  useUpdateBlocker('battle', gameOver === null);
   /** Номер хода состояния: React перерисовывает интерфейс после каждого действия. */
   const [, setVersion] = useState(0);
   const keyRef = useRef(0);
@@ -343,6 +346,10 @@ export function PlayBattle({ book, decks, opponent, onChangeDecks, onExit }: Pla
                 onDismissNotice: (key) => setNotices((list) => list.filter((n) => n.key !== key)),
                 onDismissError: () => setError(null),
                 act,
+                simulate: (by, a) => {
+                  const st = sessionRef.current?.state;
+                  return st ? apply(st, by, a) : null;
+                },
               }
             : undefined
         }

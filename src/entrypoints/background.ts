@@ -3,9 +3,11 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { googleToken, signInWithGoogleToken } from '@/lib/auth';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { driveErrorMessage } from '@/lib/drive';
+import { startHubClient } from '@/lib/hub-worker';
 import { isMessage, type Reply } from '@/lib/messages';
 import { connectDrive } from '@/lib/drive-setup';
 import { openApp } from '@/lib/tabs';
+import { whileBlocking } from '@/lib/update-blockers';
 
 /**
  * Интерактивный вход. Вкладке и открытому поп-апу отдаём токен: в Firebase они входят сами
@@ -23,6 +25,9 @@ async function handleTokenRequest(fromTab: boolean): Promise<Reply> {
 }
 
 export default defineBackground(() => {
+  // Клиент обновлений вешает свои обработчики синхронно, при каждом старте worker
+  startHubClient();
+
   browser.runtime.onMessage.addListener((message, sender, sendResponse: (reply: Reply) => void) => {
     if (!isMessage(message)) return false;
     // drive/connect: окно согласия на Google Drive закрывает поп-ап, поэтому подключает service worker
@@ -30,8 +35,9 @@ export default defineBackground(() => {
       message.type === 'app/open'
         ? openApp(message.path).then((): Reply => ({ ok: true }))
         : message.type === 'drive/connect'
-          ? connectDrive().then((): Reply => ({ ok: true }))
-          : handleTokenRequest(Boolean(sender.tab));
+          ? whileBlocking('sign-in', connectDrive).then((): Reply => ({ ok: true }))
+          : // Пока открыто окно согласия Google, Binder не перезагружается на новую версию
+            whileBlocking('sign-in', () => handleTokenRequest(Boolean(sender.tab)));
     task.then(sendResponse, (error: unknown) => {
       console.warn('[binder]', error);
       const text =

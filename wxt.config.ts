@@ -1,7 +1,23 @@
 import { defineConfig } from 'wxt';
 
+/**
+ * Сборка для проверки обновлений с тестовым хабом (WXT_HUB_CHANNEL=test, см. «Хаб и обновления» в CLAUDE.md).
+ * У неё свой ключ и потому свой ID (bheapicpgfeplgbnegngjchaipihndch), который знает только тестовый хаб,
+ * и своя папка сборки: настоящую установку Binder она не задевает. Вход через Google в ней не работает:
+ * OAuth-клиент привязан к настоящему ID.
+ */
+const HUB_CHANNEL = process.env.WXT_HUB_CHANNEL === 'release' ? 'release' : process.env.WXT_HUB_CHANNEL === 'test' ? 'test' : 'off';
+const TEST_CHANNEL = HUB_CHANNEL === 'test';
+const TEST_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoWyKcR1a/teeRIp4EP5vmodKHqXr34C9VEMHxVFt2n5+J1t3xzjzamkZwYVn0X9FgpmVNjINttWbWdxc7giI9yBloxySjek9yKiUakVQ8xuspBDal8fJEZJjEBOL3cuNMiSeYCNqQPA6tI6iyVI1AD7+z7nvrqJ0k6+7nxZSAlgOksDldsIHmuy2BTPLONKs+t72P0fKG/KVipjF9cvlbHRbpW6UFJsYbUiyvHIzC+70mkPDIS6d9OQPDpMWo86RFFxEk6304YXrAM74JwydM/jsnET5bhZhifX8aaP99xaAcN5D3HqWPnYApeqqGBSK4XmAzdxakDq6ymm3+5Z5BQIDAQAB';
+
 // Манифест собирается из этого файла.
 export default defineConfig({
+  // BINDER_OUT_DIR — имя папки сборки внутри .output, чтобы пробная сборка не легла поверх обычной
+  ...(process.env.BINDER_OUT_DIR ? { outDirTemplate: process.env.BINDER_OUT_DIR } : TEST_CHANNEL ? { outDirTemplate: 'chrome-mv3-hubtest' } : {}),
+  // Канал обновлений вшивается в код меткой (src/lib/hub-config.ts): release ставит только релизный workflow.
+  // Берётся из окружения самой сборки, не из .env: локальная сборка сама не обновляется.
+  vite: () => ({ define: { __HUB_CHANNEL_MARK__: JSON.stringify(`hub-channel:${HUB_CHANNEL}`) } }),
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
   // Без авто-импортов: каждый модуль импортируется явно, так проще искать по коду.
@@ -11,10 +27,15 @@ export default defineConfig({
     // поставлен через «Загрузить распакованное»: gjbcclblodnhenbfjgfbbjhdmmmpenfh.
     // Этот ID указывается в OAuth-клиенте Google: если ключ поменять, вход сломается.
     // Приватный ключ не нужен: расширение не публикуется в сторе и не пакуется в .crx.
-    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsZLU4Dg9y7jpHxm2NWh9MFR38L3EIGb+HtEaWdLXq+3DdU4bgpd3K/WcNNTqo6BcMNO5HUqrPMUYsJQckGLKh4dboQFs5V3I6IM2yO/zByNmJD2E3X58DDQM6uu+jEuFfSlK3G5qhsoMGlyNO6bcw1B/wg9za9pPbPM/i0c23Flp+kPaGzdv4P3vzqNVbICGL0hF7UveUScGkQcfB+nnle64pFa87tp0DBkSAq5LgWotDJXcVTBmmZSWbdOM9vAQfpE73ewOEkBLvutbBuuOXRw7MoTPnyUnXqA4djdvuNT2xO97dGNkry3fPopz8Ic1C+gYso8969Lwu9kHa1nyMQIDAQAB',
-    name: 'Binder',
+    key: TEST_CHANNEL
+      ? TEST_KEY
+      : 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsZLU4Dg9y7jpHxm2NWh9MFR38L3EIGb+HtEaWdLXq+3DdU4bgpd3K/WcNNTqo6BcMNO5HUqrPMUYsJQckGLKh4dboQFs5V3I6IM2yO/zByNmJD2E3X58DDQM6uu+jEuFfSlK3G5qhsoMGlyNO6bcw1B/wg9za9pPbPM/i0c23Flp+kPaGzdv4P3vzqNVbICGL0hF7UveUScGkQcfB+nnle64pFa87tp0DBkSAq5LgWotDJXcVTBmmZSWbdOM9vAQfpE73ewOEkBLvutbBuuOXRw7MoTPnyUnXqA4djdvuNT2xO97dGNkry3fPopz8Ic1C+gYso8969Lwu9kHa1nyMQIDAQAB',
+    name: TEST_CHANNEL ? 'Binder (тестовый хаб)' : 'Binder',
     description: 'Закрытый клуб коллекционеров: альбом настоящих карточек, цены и колоды.',
-    permissions: ['storage', 'identity'],
+    // nativeMessaging и alarms — для обновлений через Extension Hub (src/lib/hub-worker.ts):
+    // клиент говорит с хабом через хост com.binder.updater и просыпается по будильнику.
+    // Распакованному расширению Chrome даёт оба права без вопроса.
+    permissions: ['storage', 'identity', 'nativeMessaging', 'alarms'],
     // Поиск японских карт по имени на limitlesstcg.com отдаёт HTML без CORS (src/lib/limitless.ts).
     // Их JSON разрешает запросы откуда угодно; CDN со сканами показывается в img без разрешения,
     // а прочитать пиксели скана (сравнение с фото в сканере) можно только с разрешением ниже.
@@ -37,6 +58,11 @@ export default defineConfig({
       // оба без CORS. Сами картинки обоих (и CDN TCGplayer) <img> грузит без разрешений.
       'https://www.pokemon-card.com/*',
       'https://mp-search-api.tcgplayer.com/*',
+      // Цены карт, которых нет у TCGdex и JustTCG (src/lib/price-finder.ts): ежедневная выгрузка цен TCGplayer,
+      // история продаж TCGplayer и магазин Yuyu-tei; все без CORS
+      'https://tcgcsv.com/*',
+      'https://infinite-api.tcgplayer.com/*',
+      'https://yuyu-tei.jp/*',
       // Сканы старых японских карт, которых нет у TCGplayer (src/lib/jp-shops.ts): поиск SNKRDUNK и Hareruya2
       // без CORS; картинки SNKRDUNK — прозрачный квадрат без CORS (карту вырезаем по альфе, нужны пиксели)
       'https://snkrdunk.com/*',

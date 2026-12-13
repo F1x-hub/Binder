@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import type { OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { imageFiles } from '@/lib/photo';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
 import { Choice, Featured, Missing, PhotoChoice } from '@/scan/ScanFlow';
 import { useScan, type Photo, type ScanItem } from '@/scan/useScan';
@@ -35,6 +36,8 @@ type Numbered = { item: ScanItem; n: number };
  */
 export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
   const scan = useScan(uid, owned);
+  // Пока фото читается или карты не добавлены в альбом, Binder не перезагружается на новую версию
+  useUpdateBlocker('scan', scan.busy || scan.adding || scan.items.length > 0);
   // Фото с главной добавляются один раз, как initialFiles у ScanFlow (повторный эффект их не удвоит)
   const [start] = useState(() => ({ done: false }));
   useEffect(() => {
@@ -474,7 +477,7 @@ function CardList({
               <div className={styles.itemBody}>
                 {item.status === 'ready' ? (
                   <div className={styles.readyBody}>
-                    <Featured item={item} hasPriceKey={scan.hasPriceKey} onReopen={scan.reopen} />
+                    <Featured item={item} onReopen={scan.reopen} onPrint={scan.setPrint} />
                     <PhotoChoice item={item} onChange={scan.setKeepPhoto} />
                   </div>
                 ) : item.status === 'choose' ? (

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { binderDb } from '@/lib/db';
 import { MAX_NAME, ProfilePhotoError, isOwnPhoto, makeProfilePhoto, nameProblem, normalizeName, saveProfile } from '@/lib/profile-edit';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { CloseIcon } from '@/ui/Icons';
@@ -52,6 +53,8 @@ export function ProfileEditor({ open, uid, displayName, photoURL, googlePhoto, o
 
   const problem = nameProblem(name);
   const changed = normalizeName(name) !== displayName || photo !== photoURL;
+  // Несохранённые имя или фото: обновление Binder подождёт
+  useUpdateBlocker('profile', open && (changed || busy || processing));
   const canRestore = Boolean(googlePhoto) && photo !== googlePhoto;
   const previewName = normalizeName(name) ?? displayName;
 

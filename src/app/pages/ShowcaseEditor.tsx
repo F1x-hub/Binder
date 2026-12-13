@@ -4,8 +4,10 @@ import type { OwnedCard } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
 import { displayNames } from '@/lib/names';
+import { setSearchNames } from '@/lib/set-names';
 import { MAX_SHOWCASE, saveShowcase, toggleShowcase } from '@/lib/showcase';
 import type { CardView } from '@/lib/useCardViews';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
@@ -27,7 +29,7 @@ type Props = {
 
 function matches(view: CardView, query: string): boolean {
   if (!query) return true;
-  return [view.name, view.englishName, view.setName, view.localId, view.printed?.number]
+  return [view.name, view.englishName, ...setSearchNames(view), view.localId, view.printed?.number]
     .filter((text): text is string => Boolean(text))
     .some((text) => text.toLowerCase().includes(query));
 }
@@ -61,6 +63,9 @@ export function ShowcaseEditor({ open, uid, views, owned, current, onClose }: Pr
   const query = filter.trim().toLowerCase();
   const list = useMemo(() => (views ?? []).filter((view) => matches(view, query)).sort(byPrice), [views, query]);
   const full = selected.length >= MAX_SHOWCASE;
+  // Выбор изменён и не сохранён: обновление Binder подождёт
+  const saved = current.filter((id) => owned.has(id));
+  useUpdateBlocker('showcase', open && (busy || selected.length !== saved.length || selected.some((id, at) => id !== saved[at])));
 
   const save = async () => {
     setBusy(true);

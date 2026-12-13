@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { candidateArt } from '@/lib/card-art';
+import { parseVersionKey, versionChoices, versionKey, type CardVersion } from '@/lib/card-version';
 import { NO_NUMBER, type OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, SIMILAR_FORMS, countLabel, formatCardPrice, rarityLabel } from '@/lib/format';
 import { searchCatalog } from '@/lib/catalog';
@@ -9,14 +10,18 @@ import { usePhotoStore } from '@/lib/my-photos';
 import { MODEL_TRUST, type Candidate } from '@/lib/matching';
 import { displayNames } from '@/lib/names';
 import { imageFiles } from '@/lib/photo';
+import { candidateSet, printedSet, setNames } from '@/lib/set-names';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
-import { misreadNote, photoOnly, useScan, type Photo, type ScanItem } from '@/scan/useScan';
+import { misreadNote, photoOnly, scanPrint, scanVersions, useScan, type Photo, type ScanItem } from '@/scan/useScan';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { CheckIcon, CloseIcon, ScanIcon, SearchIcon } from '@/ui/Icons';
 import { PopupHeader } from '@/ui/PopupHeader';
+import { Select } from '@/ui/Select';
+import { LiveSetName } from '@/ui/SetName';
 import { Zoom } from '@/scan/Zoom';
 import styles from './ScanFlow.module.css';
 
@@ -35,6 +40,8 @@ type Props = {
  */
 export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Props) {
   const scan = useScan(uid, owned);
+  // Пока фото читается или карты не добавлены в альбом, Binder не перезагружается на новую версию
+  useUpdateBlocker('scan', scan.busy || scan.adding || scan.items.length > 0);
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const started = useRef(false);
@@ -101,7 +108,7 @@ export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Prop
   } else if (scan.key) {
     body = (
       <>
-        {featured && <Featured item={featured} hasPriceKey={scan.hasPriceKey} onReopen={scan.reopen} />}
+        {featured && <Featured item={featured} onReopen={scan.reopen} onPrint={scan.setPrint} />}
         {featured && <PhotoChoice item={featured} onChange={scan.setKeepPhoto} />}
         {scan.ready.length > 1 && <ReadyStrip items={scan.ready} onRemove={scan.skip} />}
         {featured && current && <div className={styles.divider} />}
@@ -201,17 +208,43 @@ function numberOf(localId: string | null, total: number | string | null): string
   return total ? `${localId}/${total}` : localId;
 }
 
+const SOURCE_NOTES: Partial<Record<Candidate['source'], string>> = {
+  limitless: 'из Limitless TCG',
+  asia: 'с сайта Pokémon Asia',
+  tcgplayer: 'из каталога TCGplayer',
+};
+
+/** Строка о варианте после имени сета: номер, HP, откуда карта. */
 function cardMeta(candidate: Candidate): string {
-  // HP помогает отличить печати и увидеть, что имя прочитано неверно
-  const meta = `${candidate.setName} · ${numberOf(candidate.localId, candidate.printedTotal)}${candidate.hp ? ` · HP ${candidate.hp}` : ''}`;
-  if (candidate.source === 'limitless') return `${meta} · из Limitless TCG`;
-  if (candidate.source === 'asia') return `${meta} · с сайта Pokémon Asia`;
-  if (candidate.source === 'tcgplayer') return `${meta} · из каталога TCGplayer`;
-  return meta;
+  return [
+    numberOf(candidate.localId, candidate.printedTotal),
+    // HP помогает отличить печати и увидеть, что имя прочитано неверно
+    candidate.hp ? `HP ${candidate.hp}` : null,
+    SOURCE_NOTES[candidate.source],
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** «Mirage Forest (まぼろしの森) · 065/86 · HP 120» */
+function CardMeta({ candidate, rarity }: { candidate: Candidate; rarity?: string | null }) {
+  return (
+    <>
+      <LiveSetName of={candidateSet(candidate)} /> · {[cardMeta(candidate), rarity].filter(Boolean).join(' · ')}
+    </>
+  );
 }
 
 /** Что показать о готовой карте: данные из базы или то, что напечатано, если её добавляют как есть. */
-function describeItem(item: ScanItem) {
+function describeItem(item: ScanItem): {
+  name: string;
+  original: string | null;
+  image: string | undefined;
+  limitless: ReturnType<typeof candidateLimitless>;
+  art: ReturnType<typeof candidateArt> | null;
+  number: string;
+  meta: ReactNode;
+} {
   const { detected, pick } = item;
   // Английское имя — главным, напечатанное (японское, китайское) — подписью под ним
   const { primary: name, secondary: original } = displayNames(
@@ -226,7 +259,7 @@ function describeItem(item: ScanItem) {
       limitless: candidateLimitless(pick),
       art: candidateArt(pick),
       number: numberOf(pick.localId, pick.printedTotal),
-      meta: cardMeta(pick),
+      meta: <CardMeta candidate={pick} />,
     };
   }
   const number = numberOf(detected.number, detected.total);
@@ -237,35 +270,39 @@ function describeItem(item: ScanItem) {
     limitless: null,
     art: null,
     number,
-    meta: [detected.setCode, number].filter(Boolean).join(' · '),
+    meta: detected.setCode ? (
+      <>
+        <LiveSetName of={printedSet(detected.language, detected.setCode)} /> · {number}
+      </>
+    ) : (
+      number
+    ),
   };
 }
 
 /** Почему у карты такая цена или почему её нет. */
-function priceNote(item: ScanItem, hasPriceKey: boolean): string {
-  if (!item.pick) return 'Цены нет: карты нет в базе';
-  if (item.pick.approximate) return 'Цены нет: это похожая карта, а не твоя';
-  if (!item.price || (item.price.u === null && item.price.e === null)) {
-    // Доллары японских карт берутся из JustTCG по ключам клуба, их добавляет админ
-    return item.pick.lang === 'ja' && !hasPriceKey ? 'Цена в долларах появится, когда админ добавит ключ JustTCG' : 'цены пока нет';
-  }
+function priceNote(item: ScanItem): string {
+  if (item.price?.from) return item.price.from.note;
+  if (!item.price || (item.price.u === null && item.price.e === null)) return item.pricing ? 'ищем цену…' : 'цены не нашлось ни в одном источнике';
+  if (!item.pick) return 'без грейда';
   if (item.pick.lang === 'en' && item.detected.language !== 'en') return 'без грейда, цена английской';
   return 'без грейда';
 }
 
 export function Featured({
   item,
-  hasPriceKey = false,
   onReopen,
+  onPrint,
 }: {
   item: ScanItem;
-  hasPriceKey?: boolean;
   /** «Другая печать»: у карты, выбранной по фото или вручную из вариантов */
   onReopen?: (itemId: string) => void;
+  /** Печать и версия: 1-е издание, Unlimited, узор, штамп */
+  onPrint?: (itemId: string, print: CardVersion) => void;
 }) {
   const view = describeItem(item);
   const detail = item.pick ? item.details[item.pick.cardId] : undefined;
-  const extra = [LANGUAGE_LABELS[item.detected.language].card, rarityLabel(detail?.rarity), item.detected.holo ? 'голо' : null]
+  const extra = [LANGUAGE_LABELS[item.detected.language].card, rarityLabel(detail?.rarity), !onPrint && item.detected.holo ? 'голо' : null]
     .filter(Boolean)
     .join(' · ');
   // Уверенность — меньшее из того, как уверена модель в прочитанном и как хорошо карта сошлась с базой
@@ -279,7 +316,7 @@ export function Featured({
       ? `Похоже на фото, ${Math.round(look * 100)}%`
       : `Распознано, ${Math.round(certainty * 100)}%`;
   const canReopen = Boolean(onReopen) && item.options.length > 1;
-  const priced = item.pick !== null && !item.pick.approximate && item.price !== null;
+  const priced = item.price !== null && (item.price.u !== null || item.price.e !== null);
   // С «Моё фото» видно, что ляжет в альбом: своё фото вместо скана
   const mine = item.keepPhoto && Boolean(item.photo);
   return (
@@ -311,8 +348,9 @@ export function Featured({
         <div className={styles.muted}>{extra}</div>
         <div className={styles.priceRow}>
           {priced && <span className={styles.price}>{formatCardPrice(item.price)}</span>}
-          <span className={styles.muted}>{priceNote(item, hasPriceKey)}</span>
+          <span className={styles.muted}>{priceNote(item)}</span>
         </div>
+        {onPrint && <PrintChoice item={item} onPrint={onPrint} />}
         {canReopen && (
           <Button variant="link" className={styles.reopen} onClick={() => onReopen?.(item.id)}>
             Другая печать
@@ -320,6 +358,45 @@ export function Featured({
         )}
       </div>
     </section>
+  );
+}
+
+/** Что сказать о метке первого издания на фото. */
+function editionNote(item: ScanItem): string | null {
+  if (item.edition === 'reading') return 'Ищем на фото метку «1 EDITION»…';
+  if (item.print?.by === 'user') return null;
+  if (item.edition === 'first') return 'На фото есть метка «1 EDITION»: это первое издание.';
+  if (item.edition === 'none') return 'Метки «1 EDITION» на фото нет: это Unlimited.';
+  if (item.edition === 'unclear') return 'Метку «1 EDITION» на фото не разглядеть: проверь угол карты и выбери издание.';
+  return null;
+}
+
+/** Печать и версия готовой карты: у 1-го издания, Unlimited, узоров и штампов свои цены. */
+function PrintChoice({ item, onPrint }: { item: ScanItem; onPrint: (itemId: string, print: CardVersion) => void }) {
+  const id = useId();
+  const options = scanVersions(item);
+  const current = scanPrint(item);
+  const note = editionNote(item);
+  if (options.length < 2 && !note) return null;
+  return (
+    <div className={styles.print}>
+      <label className={styles.small} htmlFor={id}>
+        Версия
+      </label>
+      <Select
+        id={id}
+        variant="inline"
+        className={styles.version}
+        value={versionKey(current.variant, current.version)}
+        options={versionChoices(options, current)}
+        onChange={(key) => onPrint(item.id, parseVersionKey(key))}
+      />
+      {note && (
+        <span className={styles.small} role="status">
+          {note}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -467,7 +544,7 @@ export function Choice({
 }
 
 function optionLabel(option: Candidate): string {
-  return `${displayNames(option.name, option.englishName).primary}, ${cardMeta(option)}`;
+  return `${displayNames(option.name, option.englishName).primary}, ${setNames(candidateSet(option)).primary} · ${cardMeta(option)}`;
 }
 
 /** Обложка варианта крупно: скан высокого качества. */
@@ -535,7 +612,9 @@ function OptionRow({
               {secondary}
             </span>
           )}
-          <span className={styles.small}>{[cardMeta(option), rarity].filter(Boolean).join(' · ')}</span>
+          <span className={styles.small}>
+            <CardMeta candidate={option} rarity={rarity} />
+          </span>
         </span>
         <span className={styles.radio} aria-hidden="true" />
       </button>

@@ -1,0 +1,65 @@
+# Каждый push в main и каждый PR: хаб в репозитории равен последнему релизу хаба,
+# типы и тесты проходят, сборка каналом release пакуется в архив релиза. Ничего не подписывается и не публикуется.
+name: Проверки
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hub:
+    name: hub:check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Замок, подпись и клиент в hub/ равны последнему релизу F1x-hub/ExtensionHub.
+      # С токеном запросы идут через API: без него у общих раннеров 60 запросов в час на адрес
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/hub/check.mjs
+
+  tests:
+    name: Типы, тесты, пробная упаковка
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WXT_FIREBASE_API_KEY: ${{ vars.WXT_FIREBASE_API_KEY }}
+      WXT_FIREBASE_AUTH_DOMAIN: ${{ vars.WXT_FIREBASE_AUTH_DOMAIN }}
+      WXT_FIREBASE_PROJECT_ID: ${{ vars.WXT_FIREBASE_PROJECT_ID }}
+      WXT_FIREBASE_STORAGE_BUCKET: ${{ vars.WXT_FIREBASE_STORAGE_BUCKET }}
+      WXT_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.WXT_FIREBASE_MESSAGING_SENDER_ID }}
+      WXT_FIREBASE_APP_ID: ${{ vars.WXT_FIREBASE_APP_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx wxt prepare
+      - run: npm run check
+      - run: npm test
+      # То же, что сделает релиз, только без подписи: сломанная упаковка видна до тега
+      - name: Сборка каналом release и архив
+        env:
+          WXT_HUB_CHANNEL: release
+        run: |
+          npx wxt build
+          node scripts/release/pack.mjs --version "$(node -p "require('./package.json').version")" --out "$RUNNER_TEMP/binder-release"

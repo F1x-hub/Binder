@@ -3,6 +3,7 @@ import { CONDITION_LABELS, type Condition } from '@/lib/collection';
 import { loadDeepseekKey, recognizeErrorMessage } from '@/lib/deepseek';
 import { PHOTO_KINDS, PHOTO_SLOTS, gradeCondition, type Grade, type PhotoKind } from '@/lib/grading';
 import { PhotoError, imageFiles, preparePhoto } from '@/lib/photo';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { Button } from '@/ui/Button';
 import { cx } from '@/ui/cx';
 import { CheckIcon, CloseIcon, PlusIcon } from '@/ui/Icons';
@@ -39,6 +40,8 @@ export function ConditionGrader({ open, name, current, onClose, onSave }: Props)
   const [saving, setSaving] = useState(false);
   const [grade, setGrade] = useState<Grade | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Фото для оценки живут только в этом окне: обновление Binder ждёт, пока оно открыто
+  useUpdateBlocker('grading', open);
 
   useEffect(() => {
     const dialog = ref.current;

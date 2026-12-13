@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.woff2 binary
+# Файлы хаба лежат байт в байт как в его релизе: их хэши сверяет hub:check
+hub/** -text

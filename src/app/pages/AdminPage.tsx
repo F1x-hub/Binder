@@ -12,6 +12,7 @@ import { checkJusttcgKey, type KeyCheck } from '@/lib/justtcg';
 import type { Role } from '@/lib/membership';
 import { forgetLegacyKey, loadKeyStates, loadLegacyKey, onKeyStatesChanged, type KeyState, type KeyStates } from '@/lib/justtcg-keys';
 import { utcDay } from '@/lib/prices';
+import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { memberSinceLabel } from '@/settings/account';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
@@ -408,6 +409,8 @@ function AddKeyForm({ existing, busy, onAdd }: { existing: ClubKey[]; busy: bool
   const [key, setKey] = useState('');
   const [label, setLabel] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  // Ключ набран, но не добавлен: обновление Binder подождёт
+  useUpdateBlocker('admin-key', key.trim() !== '' || label.trim() !== '');
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

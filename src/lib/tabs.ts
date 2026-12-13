@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { send } from '@/lib/messages';
 
-const APP_PAGE = '/app.html';
+export const APP_PAGE = '/app.html';
 
 /**
  * Страница открыта как часть расширения. Вне его (статический предпросмотр сборки)

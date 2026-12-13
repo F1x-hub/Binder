@@ -6,6 +6,7 @@ import { cacheGet, cachePut, storeDelete, storeGetMany, storePut } from '@/lib/k
 import type { Box } from '@/lib/matching';
 import { cropRect } from '@/lib/photo';
 import { mapLimit } from '@/lib/prices';
+import { holdUpdates } from '@/lib/update-blockers';
 
 /**
  * Свои фото карт в Google Drive участника (src/lib/drive.ts) и их копии в этом браузере.
@@ -231,9 +232,12 @@ let flushing: Promise<void> | null = null;
 /** Отправить в Drive всё из очереди. Одна отправка за раз; что не ушло — остаётся в очереди. */
 export function flushPending(): Promise<void> {
   flushing ??= (async () => {
+    let release: (() => void) | null = null;
     try {
       const queue = await pendingList();
       if (queue.length === 0) return;
+      // Отправка идёт: обновление Binder подождёт (очередь переживёт перезагрузку, а начатая отправка — нет)
+      release = holdUpdates('drive-upload');
       const drive = client();
       const folder = await drive.ensureFolder();
       const index = await driveIndex().catch(() => [] as DrivePhoto[]);
@@ -262,6 +266,7 @@ export function flushPending(): Promise<void> {
     } catch {
       // Drive недоступен: очередь подождёт
     } finally {
+      release?.();
       flushing = null;
     }
   })();

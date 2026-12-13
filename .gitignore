@@ -6,3 +6,6 @@ node_modules/
 !.env.example
 *.pem
 *.log
+# Открытый ключ хаба закреплён в репозитории (закрытых ключей здесь нет)
+!hub/hub-public.pem
+!scripts/release/keys/*.pem

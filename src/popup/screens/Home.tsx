@@ -8,6 +8,7 @@ import { imageFiles } from '@/lib/photo';
 import { appUrl, openAppFromPopup } from '@/lib/tabs';
 import { collectionTotals, newestFirst, useCardViews } from '@/lib/useCardViews';
 import { useDecks } from '@/lib/useDecks';
+import { UpdateBanner } from '@/popup/UpdateBanner';
 import { BottomNav } from '@/ui/BottomNav';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
@@ -53,6 +54,8 @@ export function Home({ onScan, onSettings }: Props) {
           </HeaderIconButton>
         }
       />
+      {/* Только когда с обновлениями нужно что-то сделать, и один раз после обновления */}
+      <UpdateBanner onOpenSettings={onSettings} />
       <main className={styles.main}>
         {error ? (
           // Альбом не загрузился: причина и «Обновить» вместо нулей и вечного «Загружаем альбом…»

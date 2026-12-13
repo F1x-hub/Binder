@@ -1,0 +1,17 @@
+/* Страница #/updates сборки для тестового хаба (UpdatesTestPage.tsx) */
+
+.heading {
+  margin: 40px 0 0;
+  font-family: var(--font-display);
+  font-size: calc(18px * var(--display-scale, 1));
+  font-weight: 700;
+}
+
+/* Ширина поп-апа: полоса выглядит так же, как под его шапкой */
+.popup {
+  width: 380px;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border: var(--border) dashed var(--line);
+}

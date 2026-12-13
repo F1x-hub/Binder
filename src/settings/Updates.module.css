@@ -1,0 +1,160 @@
+/* «Обновления» (UpdatesField.tsx): одинаково в поп-апе и во вкладке, в поп-апе плотнее */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+
+.version {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Состояние: плашка на второй поверхности. Что нужно действие, говорит рамка цвета текста, а не оттенок:
+   в Монохроме, Светлой и Ретро цвета-сигнала нет */
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-inner);
+  border: var(--border) solid var(--line);
+  background: var(--surface-2);
+}
+
+.status[data-tone='action'],
+.status[data-tone='problem'] {
+  border-color: var(--text);
+}
+
+.statusTitle {
+  font-size: 14px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.statusDetail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.notes {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.notes summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notes p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.blocked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.blockedActions,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Сильнее одного класса: правило общего Button (width: 100%) может встать в сборке позже */
+.actions > .action,
+.blockedActions > .action {
+  width: auto;
+  height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* Ссылка на установщик хаба выглядит как главная кнопка */
+.download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--button-shadow);
+}
+
+.download:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.message,
+.local {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.failure {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.auto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.auto input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.compact {
+  gap: 10px;
+}
+
+.compact .status {
+  padding: 10px 12px;
+}

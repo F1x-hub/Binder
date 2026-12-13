@@ -5,6 +5,7 @@ import { invitesLeftLabel } from '@/lib/format';
 import type { Member } from '@/lib/membership';
 import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
 import { PhotoStoreField } from '@/settings/PhotoStoreField';
+import { UpdatesField } from '@/settings/UpdatesField';
 import { memberSinceLabel } from '@/settings/account';
 import type { ThemeId } from '@/theme/themes';
 import { Avatar } from '@/ui/Avatar';
@@ -20,6 +21,8 @@ export type SettingsLayout = 'popup' | 'page';
 
 const PHOTO_NOTE = 'Своё фото карты можно хранить в своём Google Drive и показывать в альбоме вместо официального скана. Облако Binder появится позже.';
 
+const UPDATES_NOTE = 'Новые версии ставит Extension Hub: он скачивает релиз, проверяет подпись и заменяет папку расширения. Binder перезапускается, когда ты ничем в нём не занят.';
+
 type SectionsProps = {
   layout: SettingsLayout;
   theme: ThemeId;
@@ -33,8 +36,11 @@ type SectionsProps = {
 export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
   const themeTitle = useId();
   const photosTitle = useId();
+  const updatesTitle = useId();
 
   const keys = <DeepseekKeyField />;
+  // Версия, Extension Hub, «Проверить», «Обновить», автообновление, «Скопировать отчёт»
+  const updates = <UpdatesField labelledBy={updatesTitle} compact={layout === 'popup'} />;
   const themes = <ThemePicker value={theme} onChange={onTheme} labelledBy={themeTitle} />;
   // Не хранить или Google Drive; облако Binder приглушено с пометкой «скоро»
   const photos = <PhotoStoreField labelledBy={photosTitle} compact={layout === 'popup'} />;
@@ -55,6 +61,12 @@ export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
           </h2>
           {photos}
         </section>
+        <section className={styles.section}>
+          <h2 id={updatesTitle} className={styles.title}>
+            Обновления
+          </h2>
+          {updates}
+        </section>
       </>
     );
   }
@@ -69,6 +81,9 @@ export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
       </PageRow>
       <PageRow title="Мои фото карточек" titleId={photosTitle} text={PHOTO_NOTE}>
         {photos}
+      </PageRow>
+      <PageRow title="Обновления" titleId={updatesTitle} text={UPDATES_NOTE}>
+        {updates}
       </PageRow>
     </div>
   );

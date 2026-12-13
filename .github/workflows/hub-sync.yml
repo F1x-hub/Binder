@@ -1,0 +1,91 @@
+# Вышел новый хаб обновлений — Binder берёт его замок и клиент в тот же день.
+#
+# Запускается сигналом от релиза хаба (repository_dispatch из F1x-hub/ExtensionHub), раз в сутки
+# на случай, если сигнал не дошёл, и руками. Делает `npm run hub:sync`; если hub/ изменился,
+# гоняет типы, тесты и hub:check на новом клиенте, открывает PR и сразу вливает его.
+#
+# Проверки идут здесь же, до PR: PR, открытый токеном GitHub Actions, свои проверки не запускает.
+# Если в секретах есть HUB_SYNC_TOKEN (fine-grained токен с правами contents и pull-requests),
+# PR открывается им, и после слияния на main проходит обычный workflow «Проверки».
+name: Синхронизация хаба
+
+on:
+  repository_dispatch:
+    types: [extension-hub-release]
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: hub:sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.HUB_SYNC_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # Этим же токеном уходит ветка с синхронизацией
+          token: ${{ secrets.HUB_SYNC_TOKEN || github.token }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Подпись замка проверяется ключом hub/hub-public.pem из репозитория, хэши клиента — по замку
+      - name: hub:sync
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/hub/sync.mjs
+          if [ -z "$(git status --porcelain -- hub)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "hub/ уже равен последнему релизу хаба."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(node -p "require('./hub/hub.lock.json').version")" >> "$GITHUB_OUTPUT"
+            git status --short -- hub
+          fi
+
+      - name: Проверки на новом клиенте
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/hub/check.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx wxt prepare
+          npm run check
+          npm test
+
+      - name: PR и слияние
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.sync.outputs.version }}
+        run: |
+          branch="hub-sync/$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git add -- hub
+          git commit --message "Binder: хаб обновлений $VERSION (hub:sync)"
+          # Ветка могла остаться от упавшего запуска: она служебная, её можно заменить
+          git push --force origin "$branch"
+          if ! gh pr view "$branch" --json number > /dev/null 2>&1; then
+            gh pr create --base main --head "$branch" --title "Хаб обновлений $VERSION" \
+              --body "Замок, подпись и клиент из релиза F1x-hub/ExtensionHub v$VERSION (\`npm run hub:sync\`). Типы, тесты и hub:check прошли в запуске, который открыл этот PR."
+          fi
+          gh pr merge "$branch" --squash --delete-branch
