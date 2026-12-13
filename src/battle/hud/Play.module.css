@@ -325,3 +325,15 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+/* Пока карту тащат или держат кликом, панели не мешают целиться */
+.panel[data-dim],
+.bar[data-dim] {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.panel[data-dim] button,
+.bar[data-dim] button {
+  pointer-events: none;
+}

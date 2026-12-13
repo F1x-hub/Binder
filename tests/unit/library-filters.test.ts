@@ -115,6 +115,20 @@ describe('поиск по имени', () => {
     expect(matchesQuery(megaGengar, 'メガゲンガー')).toBe(true);
   });
 
+  it('сет находится по английскому имени, по оригинальному и по коду', () => {
+    expect(matchesQuery(gengarJa, 'pokemon card')).toBe(true);
+    expect(matchesQuery(gengarJa, 'ポケモンカード151')).toBe(true);
+    expect(matchesQuery(gengarJa, 'sv2a')).toBe(true);
+    expect(matchesQuery(megaGengar, 'starter set')).toBe(true);
+    expect(matchesQuery(megaGengar, 'mbg')).toBe(true);
+    // Слово из цифр в сете по-прежнему не ищется: «151» — номер карты
+    expect(matchesQuery(gengarJa, '151')).toBe(false);
+    // Имя нового сета из сети
+    const fresh = { ...gengarJa, setId: 'M9', setName: '新しいセット', setEnglish: 'Brand New Set' };
+    expect(matchesQuery(fresh, 'brand new')).toBe(true);
+    expect(matchesQuery(fresh, '新しい')).toBe(true);
+  });
+
   it('без регистра и диакритики, все слова запроса', () => {
     expect(matchesQuery(pokemon, 'POKEMON catcher')).toBe(true);
     expect(matchesQuery(pokemon, 'pokémon')).toBe(true);
@@ -231,9 +245,23 @@ describe('сеты', () => {
   it('прогресс сета: разные номера до официального числа карт', () => {
     const secret = card('sv03-210', { localId: '210' });
     expect(setProgress([...album, secret])).toEqual([
-      { key: 'en:sv03', setName: 'Obsidian Flames', owned: 2, secret: 2, total: 197 },
-      { key: 'ja:SV2a', setName: 'ポケモンカード151', owned: 1, secret: 0, total: 165 },
-      { key: 'x:ja:MBG', setName: 'MBG', owned: 1, secret: 0, total: 21 },
+      { key: 'en:sv03', set: { primary: 'Obsidian Flames', secondary: null }, edition: null, owned: 2, secret: 2, total: 197 },
+      {
+        key: 'ja:SV2a',
+        set: { primary: 'Pokémon Card 151', secondary: 'ポケモンカード151', secondaryLang: 'ja' },
+        edition: 'JP',
+        owned: 1,
+        secret: 0,
+        total: 165,
+      },
+      {
+        key: 'x:ja:MBG',
+        set: { primary: 'MEGA Starter Set Mega Gengar ex', secondary: 'MBG' },
+        edition: 'JP',
+        owned: 1,
+        secret: 0,
+        total: 21,
+      },
     ]);
   });
 
@@ -256,8 +284,8 @@ describe('пункты фильтров', () => {
     const choices = filterChoices(album, facets);
     expect(choices.sets).toEqual([
       { value: 'en:sv03', label: 'Obsidian Flames' },
-      { value: 'ja:SV2a', label: 'ポケモンカード151 · JP' },
-      { value: 'x:ja:MBG', label: 'MBG (вне базы)' },
+      { value: 'ja:SV2a', label: 'Pokémon Card 151 · JP', hint: 'ポケモンカード151' },
+      { value: 'x:ja:MBG', label: 'MEGA Starter Set Mega Gengar ex (вне базы)', hint: 'MBG' },
     ]);
     expect(choices.langs.map((option) => option.value)).toEqual(['en', 'fr', 'ja']);
     expect(choices.types.map((option) => option.label)).toEqual(['Огонь', 'Психика', 'Бесцветная', 'Тренер']);

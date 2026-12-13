@@ -2,7 +2,8 @@ import type { SelectHTMLAttributes } from 'react';
 import { cx } from '@/ui/cx';
 import styles from './Select.module.css';
 
-export type SelectOption<T extends string> = { value: T; label: string };
+/** hint — пояснение пункта во всплывающей подсказке (оригинальное имя сета). */
+export type SelectOption<T extends string> = { value: T; label: string; hint?: string };
 
 type Props<T extends string> = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange' | 'children'> & {
   value: T;
@@ -26,7 +27,7 @@ export function Select<T extends string>({ value, options, onChange, variant = '
       onChange={(event) => onChange(event.target.value as T)}
     >
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option key={option.value} value={option.value} title={option.hint}>
           {option.label}
         </option>
       ))}

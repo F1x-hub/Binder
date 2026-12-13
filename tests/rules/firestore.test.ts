@@ -27,6 +27,7 @@ import {
   ownedFromDoc,
   removeOne,
   setCondition,
+  setVersion,
   type OwnedCard,
 } from '@/lib/collection';
 import { loadJapanesePrices } from '@/lib/jp-prices';
@@ -443,6 +444,25 @@ describe('альбом участника', () => {
     await assertFails(updateDoc(doc(as('bob'), 'members/alice/cards/sv03-125'), { condition: 'NM', updatedAt: serverTimestamp() }));
     await assertSucceeds(setDoc(doc(as('alice'), 'members/alice/cards/sv03-001'), cardData({ condition: 'HP' })));
     await assertFails(setDoc(doc(as('alice'), 'members/alice/cards/sv03-002'), cardData({ condition: 'poor' })));
+  });
+
+  it('издание: 1-е и Unlimited лежат отдельно, меняет только хозяин', async () => {
+    await seedMember('alice');
+    await seedMember('bob');
+    const card = { docId: 'PCG5-065_ja', setId: 'PCG5', lang: 'ja', variant: 'normal' } as const;
+    await assertSucceeds(addToCollection(as('alice'), 'alice', [{ ...card, version: 'unlimited' }, { ...card, version: 'first' }], new Map()));
+    expect(await readAsAdmin('members/alice/cards/PCG5-065_ja')).toMatchObject({ version: 'unlimited', count: 1 });
+    expect(await readAsAdmin('members/alice/cards/PCG5-065_ja__first')).toMatchObject({ version: 'first', count: 1 });
+
+    await assertSucceeds(setVersion(as('alice'), 'alice', 'PCG5-065_ja', { variant: 'holo', version: null }));
+    expect(await readAsAdmin('members/alice/cards/PCG5-065_ja')).not.toHaveProperty('version');
+    const mine = doc(as('alice'), 'members/alice/cards/PCG5-065_ja');
+    await assertSucceeds(updateDoc(mine, { version: 'pre-release.staff', updatedAt: serverTimestamp() }));
+    for (const version of ['1-е издание', 'First', '', 'x'.repeat(61), 1]) {
+      await assertFails(updateDoc(mine, { version, updatedAt: serverTimestamp() }));
+    }
+    await assertFails(setVersion(as('bob'), 'alice', 'PCG5-065_ja', { variant: 'normal', version: 'first' }));
+    await assertFails(setDoc(doc(as('alice'), 'members/alice/cards/sv03-003'), cardData({ version: 'Плохая' })));
   });
 
   it('язык и напечатанное после добавления не меняются', async () => {

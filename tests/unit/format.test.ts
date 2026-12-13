@@ -31,13 +31,13 @@ describe('countLabel', () => {
 });
 
 describe('formatUsd', () => {
-  it('пишет суммы без центов, с пробелом между разрядами', () => {
-    expect(formatUsd(1284)).toBe(`$1${NBSP}284`);
+  it('пишет суммы без центов, в английской записи', () => {
+    expect(formatUsd(1284)).toBe(`$1,284`);
     expect(formatUsd(0)).toBe('$0');
   });
 
-  it('пишет цену карточки с центами через запятую', () => {
-    expect(formatUsd(24.8, true)).toBe('$24,80');
-    expect(formatUsd(0.9, true)).toBe('$0,90');
+  it('пишет цену карточки с центами через точку', () => {
+    expect(formatUsd(24.8, true)).toBe('$24.80');
+    expect(formatUsd(0.9, true)).toBe('$0.90');
   });
 });

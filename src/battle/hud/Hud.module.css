@@ -20,6 +20,8 @@
   --battle-hp-low: #ff5a4f;
   --battle-gold: #ffd36b;
   --battle-focus: #ffd36b;
+  /* Карта играется, место допустимо (рамка карты, подсветка зон при перетаскивании) */
+  --battle-playable: #4fe08a;
   --battle-radius: 12px;
   --battle-radius-sm: 8px;
   --battle-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
@@ -31,7 +33,8 @@
   font-family: 'Onest', 'Segoe UI', system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.35;
-  overflow: hidden;
+  /* clip, а не hidden: фокус на месте стола или карте руки не прокручивает слой */
+  overflow: clip;
   user-select: none;
 }
 
@@ -543,15 +546,37 @@
   border-radius: 8px;
   background: transparent;
   transform-origin: 50% 100%;
-  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(var(--lift)) rotate(var(--rot));
+  transform: translateX(calc(-50% + var(--off) * var(--step) + var(--push, 0px))) translateY(var(--lift)) rotate(var(--rot));
   transition: transform 180ms ease-out;
   filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.55));
+  /* Тянуть карту пальцем, а не прокручивать страницу */
+  touch-action: none;
 }
 
-.handCard:hover,
+/*
+ * Наведение: карта поднимается над веером и увеличивается, чтобы читался текст;
+ * соседи расходятся (--push считает Hand). Пока карту тащат, наведение не действует.
+ */
+.hand:not([data-busy]) .handCard:hover,
 .handCard:focus-visible {
-  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(calc(var(--w) * -0.4)) rotate(0deg) scale(1.08);
+  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(calc(var(--w) * -0.5)) rotate(0deg) scale(1.32);
   z-index: 100 !important;
+  filter: drop-shadow(0 18px 22px rgb(0 0 0 / 0.65));
+}
+
+/*
+ * Карта «в руке курсора» (клик-клик): приподнята, но не закрывает скамейку, и клики
+ * проходят сквозь неё на стол. Снять — Esc, «Отмена» или клик мимо мест.
+ */
+.hand .handCard[data-lifted] {
+  transform: translateX(calc(-50% + var(--off) * var(--step))) translateY(calc(var(--w) * -0.3)) rotate(0deg) scale(1.08);
+  z-index: 100 !important;
+  pointer-events: none;
+}
+
+.handCard[data-gone] {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .handCard img,
@@ -564,9 +589,51 @@
   object-fit: cover;
 }
 
-.handCard:hover img,
-.handCard:focus-visible img {
-  box-shadow: 0 0 0 2px var(--battle-mine), 0 0 24px rgb(255 154 60 / 0.6);
+/* Сыгрываемая сейчас карта — рамка; несыгрываемая — без неё */
+.handCard[data-playable] img,
+.handCard[data-playable] .plate {
+  box-shadow: 0 0 0 2px var(--battle-playable), 0 0 16px rgb(79 224 138 / 0.55);
+}
+
+.hand:not([data-busy]) .handCard[data-playable]:hover img,
+.handCard[data-playable]:focus-visible img,
+.handCard[data-playable][data-lifted] img {
+  box-shadow: 0 0 0 2px var(--battle-playable), 0 0 26px rgb(79 224 138 / 0.75);
+}
+
+.root[data-input='drag'] {
+  cursor: grabbing;
+}
+
+/* «Завершить ход» светится, когда, кроме конца хода, делать нечего */
+.primary[data-glow] {
+  animation: endGlow 1.4s ease-in-out infinite;
+}
+
+@keyframes endGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--battle-gold), 0 0 18px rgb(255 211 107 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--battle-gold), 0 0 38px rgb(255 211 107 / 0.85);
+  }
+}
+
+.primary[data-glow]:not(:disabled) {
+  background: #ffc23d;
+  border-color: var(--battle-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handCard {
+    transition-duration: 60ms;
+  }
+
+  .primary[data-glow] {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--battle-gold), 0 0 24px rgb(255 211 107 / 0.6);
+  }
 }
 
 .plate {
@@ -586,11 +653,9 @@
   font-size: 13px;
 }
 
+/* Общая рубашка карт, та же, что на столе (public/card-back.webp) */
 .cardBack {
-  background:
-    repeating-linear-gradient(45deg, rgb(120 150 200 / 0.12) 0 3px, transparent 3px 9px),
-    #0f1726;
-  border: 3px solid #c8cfdb;
+  background: #1b3f8f url('/card-back.webp') center / 100% 100% no-repeat;
 }
 
 /* ───────────── Числа урона и баннеры ───────────── */

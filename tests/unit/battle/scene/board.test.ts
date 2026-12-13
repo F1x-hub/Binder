@@ -48,7 +48,7 @@ describe('модель стола', () => {
     expect(JSON.stringify(a)).toBe(snapshot);
   });
 
-  it('энергия цепляется к покемону, урон пишется остатком HP', () => {
+  it('энергия цепляется к покемону, урон копится счётчиком', () => {
     let b = applyEvents(emptyBoard(), [
       { t: 'move', card: { id: 'm', docId: 'sv01-008', zone: { kind: 'hand', player: 'p2' } }, from: { kind: 'hand', player: 'p2' }, to: { kind: 'active', player: 'p2' }, reveal: true },
       { t: 'attachEnergy', energy: { id: 'e', docId: 'sv02-278', zone: { kind: 'hand', player: 'p2' } }, to: 'm' },
@@ -56,13 +56,28 @@ describe('модель стола', () => {
     ]);
     expect(b.attached.m).toEqual(['e']);
     expect(b.cards.e?.zone).toEqual({ kind: 'attached', to: 'm', as: 'energy' });
-    expect(b.hpLeft.m).toBe(10);
+    expect(b.damage.m).toBe(20);
     // Покемон уходит в сброс — энергия за ним, урон забыт
     b = applyEvent(b, { t: 'move', card: { id: 'm', zone: { kind: 'active', player: 'p2' } }, from: { kind: 'active', player: 'p2' }, to: { kind: 'discard', player: 'p2' }, reveal: true });
     expect(b.players.p2.active).toBeNull();
     expect(b.players.p2.discard).toEqual(['e', 'm']);
     expect(b.attached.m).toBeUndefined();
-    expect(b.hpLeft.m).toBeUndefined();
+    expect(b.damage.m).toBeUndefined();
+  });
+
+  it('при эволюции урон переходит на новую стадию, лечение его снимает', () => {
+    let b = applyEvents(emptyBoard(), [
+      { t: 'move', card: { id: 'c', docId: 'sv03-026', zone: { kind: 'hand', player: 'p1' } }, from: { kind: 'hand', player: 'p1' }, to: { kind: 'active', player: 'p1' }, reveal: true },
+      { t: 'damage', target: 'c', amount: 30, weakness: false, resistance: false, hpLeft: 40 },
+      { t: 'evolve', from: 'c', to: { id: 'z', docId: 'sv03.5-005', zone: { kind: 'hand', player: 'p1' } } },
+    ]);
+    expect(b.damage.z).toBe(30);
+    expect(b.damage.c).toBeUndefined();
+    // Остаток от движка у новой стадии больше прежнего — урон всё равно только растёт
+    b = applyEvent(b, { t: 'damage', target: 'z', amount: 20, weakness: false, resistance: false, hpLeft: 50 });
+    expect(b.damage.z).toBe(50);
+    b = applyEvent(b, { t: 'heal', target: 'z', amount: 50, hpLeft: 100 });
+    expect(b.damage.z).toBeUndefined();
   });
 
   it('новый стадион сбрасывает старый', () => {
@@ -94,7 +109,7 @@ describe('модель стола', () => {
     expect(b.cards.a10?.docId).toBe('sv01-190');
     expect(b.players.p2.active).toBe('b2');
     expect(b.players.p2.discard).toEqual(['b6', 'b8', 'b1']);
-    expect(b.hpLeft.a1).toBe(50);
+    expect(b.damage.a1).toBe(20);
     expect(b.stadium).toBe('a7');
     // У своей руки все карты открыты, временных не осталось
     expect(b.players.p1.hand.every((id) => !!b.cards[id]?.docId)).toBe(true);

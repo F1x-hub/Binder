@@ -1,3 +1,4 @@
+import { FIRST, UNLIMITED, pickPrintingName } from '@/lib/card-version';
 import {
   blockUntil,
   loadKeyStates,
@@ -231,17 +232,11 @@ export function printingPrices(variants: JusttcgVariant[] | undefined): Printing
 }
 
 /** Цена нужной печати; если у карты печать одна (голо-карта бывает только голо), — её цена. */
-export function pickPrice(prices: PrintingPrices, printing: Printing): number | null {
-  const entries = Object.entries(prices);
-  const fits = (name: string) =>
-    printing === 'reverse'
-      ? /reverse/i.test(name)
-      : printing === 'holo'
-        ? /holo|foil/i.test(name) && !/reverse/i.test(name)
-        : /^normal$/i.test(name);
-  const exact = entries.find(([name]) => fits(name));
-  if (exact) return exact[1];
-  return entries.length === 1 ? entries[0]![1] : null;
+export function pickPrice(prices: PrintingPrices, printing: Printing, version: string | null = null): number | null {
+  // Узор Master Ball и штампы у JustTCG — отдельные карты: цена обычной им чужая
+  if (version && version !== FIRST && version !== UNLIMITED) return null;
+  const name = pickPrintingName(Object.keys(prices), printing, version);
+  return name ? prices[name]! : null;
 }
 
 /** Номер карты в ответе: «003/021» → «3». */
@@ -291,7 +286,9 @@ export async function findJusttcgCard(
   ];
   for (const attempt of attempts) {
     const body = await call<{ data?: JusttcgCard[]; meta?: { hasMore?: boolean } }>(auth, attempt);
-    const card = (body.data ?? []).find((item) => cardNumber(item.number) === number);
+    // Под одним номером бывают и узоры («Pikachu (Master Ball Pattern)»): нужна обычная карта
+    const same = (body.data ?? []).filter((item) => cardNumber(item.number) === number);
+    const card = same.find((item) => !/\((?:[^)]*pattern|[^)]*ball|jumbo)[^)]*\)/i.test(item.name ?? '')) ?? same[0];
     if (card?.id) return { cardId: card.id, name: productName(card.name ?? ''), prices: printingPrices(card.variants) };
     if (attempt.includes('&offset=') && body.meta?.hasMore === false) break;
   }

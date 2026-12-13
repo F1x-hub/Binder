@@ -11,6 +11,7 @@ import { cnCatalog } from '@/lib/cn-catalog';
 import { refreshCnPrices } from '@/lib/cn-prices';
 import { koCatalog } from '@/lib/ko-catalog';
 import { refreshKoPrices } from '@/lib/ko-prices';
+import { detailedVariant, pickPrintingName, type CardVersion } from '@/lib/card-version';
 import type { TcgdexLanguage } from '@/lib/languages';
 import { namesMatch, normalizeNumber } from '@/lib/matching';
 import { tcgdexApi, type CardDetail, type TcgplayerPrice } from '@/lib/tcgdex';
@@ -23,7 +24,28 @@ import { tcgdexApi, type CardDetail, type TcgplayerPrice } from '@/lib/tcgdex';
  */
 
 /** Цена карты: u — рыночная на TCGplayer в долларах, e — тренд на Cardmarket в евро. */
-export type CardPrice = { u: number | null; e: number | null };
+export type CardPrice = {
+  u: number | null;
+  e: number | null;
+  /** Цена найдена не у TCGdex и JustTCG (src/lib/price-finder.ts): откуда она. В общий кэш не пишется */
+  from?: PriceOrigin;
+};
+
+/** Откуда найденная цена; виды — в src/lib/price-finder.ts, от рыночной цены к ориентиру. */
+export type PriceOrigin = {
+  kind: 'market' | 'sale' | 'condition' | 'shop' | 'asking' | 'edition' | 'pair' | 'similar';
+  /** По-русски: «TCGplayer, по продажам в состоянии Lightly Played» */
+  note: string;
+  /** Товар TCGplayer: по нему страница карточки берёт историю за год */
+  productId?: number;
+  /** Доллары пересчитаны из евро Cardmarket по этому курсу */
+  rate?: number;
+};
+
+/** Рыночная цена этой самой карты, а не ориентир. */
+export function isMarketPrice(price: Pick<CardPrice, 'from'> | null | undefined): boolean {
+  return !price?.from || price.from.kind === 'market' || price.from.kind === 'sale';
+}
 
 /** Цена в общем кэше клуба: d — день, за который она получена (UTC). */
 export type StoredPrice = CardPrice & { d: string };
@@ -74,16 +96,51 @@ function money(value: unknown): number | null {
 export function priceFromCard(card: Pick<CardDetail, 'pricing' | 'variants'>): CardPrice {
   const tcgplayer = (card.pricing?.tcgplayer ?? {}) as Record<string, TcgplayerPrice | undefined>;
   const holoFirst = Boolean(card.variants?.holo) && !card.variants?.normal;
+  // Unlimited раньше первого издания: без указания издания цена первого была бы завышена
   const order = holoFirst
-    ? ['holofoil', 'normal', 'reverseHolofoil', '1stEditionHolofoil', 'unlimitedHolofoil', '1stEditionNormal']
-    : ['normal', 'holofoil', 'reverseHolofoil', 'unlimited', '1stEditionNormal', '1stEditionHolofoil'];
+    ? ['holofoil', 'unlimited-holofoil', 'normal', 'unlimited', 'reverse-holofoil', '1st-edition-holofoil', '1st-edition']
+    : ['normal', 'unlimited', 'holofoil', 'unlimited-holofoil', 'reverse-holofoil', '1st-edition', '1st-edition-holofoil'];
   let usd: number | null = null;
   for (const key of order) {
-    usd = money(tcgplayer[key]?.marketPrice) ?? money(tcgplayer[key]?.midPrice);
+    usd = marketOf(tcgplayerPrice(tcgplayer, key));
     if (usd !== null) break;
   }
   const cardmarket = card.pricing?.cardmarket;
   return { u: usd, e: money(cardmarket?.trend) ?? money(cardmarket?.avg) };
+}
+
+function marketOf(price: TcgplayerPrice | undefined): number | null {
+  return money(price?.marketPrice) ?? money(price?.midPrice);
+}
+
+/**
+ * Печать TCGplayer в ответе TCGdex. С ноября 2026 ключи пишутся через дефис («1st-edition-holofoil»,
+ * «reverse-holofoil»), раньше были слитно («1stEditionHolofoil», «reverseHolofoil»): понимаем оба вида.
+ */
+function tcgplayerPrice(prices: Record<string, TcgplayerPrice | undefined>, key: string): TcgplayerPrice | undefined {
+  const camel = key === '1st-edition' ? '1stEditionNormal' : key.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return prices[key] ?? prices[camel];
+}
+
+/** Печати TCGplayer в ответе TCGdex: по ним выбирается издание и голо. */
+const PRINTING_KEYS = ['normal', 'holofoil', 'reverse-holofoil', 'unlimited', 'unlimited-holofoil', '1st-edition', '1st-edition-holofoil'];
+
+/**
+ * Цена этой версии карты: первого издания, Unlimited, узора Master Ball, реверса. Цена карты целиком
+ * (priceFromCard) у них чужая. Нет цены версии — null: общую цену показывать нельзя.
+ */
+export function versionPrice(card: Pick<CardDetail, 'pricing' | 'variants_detailed'>, wanted: CardVersion): CardPrice {
+  const own = detailedVariant(card, wanted);
+  const tcgplayer = (own ? own.pricing?.tcgplayer : card.pricing?.tcgplayer) ?? {};
+  const prices = tcgplayer as Record<string, TcgplayerPrice | undefined>;
+  const named = new Map(PRINTING_KEYS.filter((key) => marketOf(tcgplayerPrice(prices, key)) !== null).map((key) => [key.replace(/-/g, ' '), key]));
+  const name = pickPrintingName([...named.keys()], wanted.variant, wanted.version);
+  // У узоров (Master Ball) и штампов свой товар TCGplayer, и печать у него одна, как бы она ни называлась
+  const key = name ? named.get(name) : own && wanted.version !== null && named.size === 1 ? [...named.values()][0] : undefined;
+  const euro = own?.pricing?.cardmarket;
+  // «-holo» у Cardmarket — фольга: у реверса цена в ней
+  const foil = wanted.variant === 'reverse' ? (money(euro?.['trend-holo']) ?? money(euro?.['avg30-holo'])) : null;
+  return { u: key ? marketOf(tcgplayerPrice(prices, key)) : null, e: foil ?? money(euro?.trend) ?? money(euro?.avg) };
 }
 
 export async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
@@ -165,6 +222,8 @@ export type JapaneseRef = {
   /** Английское имя, если его нет под рукой (у японских карт TCGdex): нужно только при первом поиске */
   resolveEnglishName?: () => Promise<string | null>;
   printing: Printing;
+  /** Издание, узор или штамп: у 1-го издания и Unlimited цены разные */
+  version?: string | null;
   verifyName: boolean;
 };
 
@@ -181,10 +240,10 @@ export function jpPriceDocId(setCode: string): string {
 }
 
 /** Цена своей карты из записи о карте в базе: печать и, если нужно, совпадение имени. */
-export function priceFor(ref: Pick<JapaneseRef, 'englishName' | 'printing' | 'verifyName'>, stored: StoredJapanesePrice | undefined): number | null {
+export function priceFor(ref: Pick<JapaneseRef, 'englishName' | 'printing' | 'version' | 'verifyName'>, stored: StoredJapanesePrice | undefined): number | null {
   if (!stored?.j) return null;
   if (ref.verifyName && !(ref.englishName && stored.n && namesMatch(ref.englishName, stored.n) >= 0.8)) return null;
-  return pickPrice(stored.v ?? {}, ref.printing);
+  return pickPrice(stored.v ?? {}, ref.printing, ref.version);
 }
 
 /** Свежие записи одного японского сета и то, почему освежились не все. */

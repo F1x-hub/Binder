@@ -26,6 +26,7 @@ import {
   type DetectedCard,
 } from '@/lib/matching';
 import { findShopCover } from '@/lib/jp-shops';
+import { knownSetName } from '@/lib/set-names';
 import {
   TCGDEX_JA_TO_TCGPLAYER,
   TCGPLAYER_JA_PROMOS,
@@ -759,8 +760,14 @@ export function parseCardQuery(query: string): CardQuery {
  * Сет в запросе: слово, равное ID сета («30th», «SV2a», «sv08»), или несколько слов подряд,
  * равных имени сета («Surging Sparks») или начинающих его. Возвращает сет и оставшиеся слова —
  * имя карты. Слова, которые есть в имени найденного сета («Celebration»), из имени убираются.
+ * englishOf — английское имя сета, если каталог на другом языке: в интерфейсе видно оно.
  */
-export function findQuerySet(words: readonly string[], sets: readonly SetBrief[]): { set: SetBrief | null; rest: string[] } {
+export function findQuerySet(
+  words: readonly string[],
+  sets: readonly SetBrief[],
+  englishOf: (set: SetBrief) => string | null = () => null,
+): { set: SetBrief | null; rest: string[] } {
+  const namesOf = (set: SetBrief) => [set.name, englishOf(set) ?? ''].filter(Boolean);
   const byId = new Map(sets.map((set) => [set.id.toLowerCase(), set]));
   let found: SetBrief | null = null;
   let used: number[] = [];
@@ -774,10 +781,11 @@ export function findQuerySet(words: readonly string[], sets: readonly SetBrief[]
       for (let start = 0; start + length <= words.length; start++) {
         const run = simple(words.slice(start, start + length).join(''));
         if (run.length < 4) continue;
-        const set = sets.find((item) => {
-          const name = simple(item.name);
-          return name === run || (length >= 2 && name.startsWith(run));
-        });
+        const set = sets.find((item) =>
+          namesOf(item)
+            .map(simple)
+            .some((name) => name === run || (length >= 2 && name.startsWith(run))),
+        );
         if (set) {
           found = set;
           used = Array.from({ length }, (_, offset) => start + offset);
@@ -787,7 +795,7 @@ export function findQuerySet(words: readonly string[], sets: readonly SetBrief[]
     }
   }
   if (!found) return { set: null, rest: [...words] };
-  const inName = new Set(found.name.split(/\s+/).map(simple));
+  const inName = new Set(namesOf(found).flatMap((name) => name.split(/\s+/).map(simple)));
   return {
     set: found,
     rest: words.filter((word, index) => !used.includes(index) && !inName.has(simple(word))),
@@ -838,7 +846,7 @@ async function briefCandidate(brief: CardBrief, lang: TcgdexLanguage, exact: boo
 
 /**
  * Свой поиск по базе: имя (английское или напечатанное), номер, ID или имя сета в любом порядке —
- * «Pikachu ex 149», «30th 150», «Surging Sparks 238», «メガゲンガー MBG 3». Ищется в каталоге языка
+ * «Pikachu ex 149», «30th 150», «Surging Sparks 238», «メガゲンガー MBG 3», «Mirage Forest 65». Ищется в каталоге языка
  * карты; японские — ещё в Limitless (по коду сета и номеру или по японскому имени и номеру),
  * корейские — по коду сета и номеру (поиска по имени у корейских выгрузок нет), китайские для КНР —
  * по имени с номером или по сету. Свежие сеты первыми, не больше 48 карт. Ответ хранится на время
@@ -859,7 +867,7 @@ async function runSearch(query: string, language: CardLanguage): Promise<Candida
   const lang: TcgdexLanguage = tcgdex ?? 'en';
   const { number, words } = parseCardQuery(query);
   const sets = await catalog.sets(lang);
-  const { set, rest } = findQuerySet(words, sets);
+  const { set, rest } = findQuerySet(words, sets, (item) => knownSetName({ catalog: lang, lang, setId: item.id, setName: item.name }));
   const name = rest.join(' ');
   const matchesNumber = (card: CardBrief) => !number || sameNumber(card.localId, number);
 

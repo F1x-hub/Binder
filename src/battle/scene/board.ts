@@ -40,8 +40,11 @@ export interface Board {
   stadium: InstanceId | null;
   /** Карты, прицепленные к покемону: энергия, инструмент, прежние стадии. */
   attached: Record<InstanceId, InstanceId[]>;
-  /** Остаток HP, если он уже известен из событий; иначе считается от полного HP карты. */
-  hpLeft: Record<InstanceId, number>;
+  /**
+   * Урон на покемоне по событиям damage/heal. Храним урон, а не остаток HP: при эволюции
+   * и от инструментов полный HP меняется, а урон переходит как есть (остаток считает HUD).
+   */
+  damage: Record<InstanceId, number>;
   conditions: Record<InstanceId, SpecialCondition[]>;
   knockedOut: InstanceId[];
   current: PlayerId | null;
@@ -71,7 +74,7 @@ export function emptyBoard(): Board {
     players: { p1: emptyPlayer(), p2: emptyPlayer() },
     stadium: null,
     attached: {},
-    hpLeft: {},
+    damage: {},
     conditions: {},
     knockedOut: [],
     current: null,
@@ -142,9 +145,8 @@ export function applyEvent(prev: Board, ev: BattleEvent): Board {
       b.attached[id] = [...(b.attached[ev.from] ?? []), ev.from];
       delete b.attached[ev.from];
       for (const sub of b.attached[id]!) b.cards[sub]!.zone = { kind: 'attached', to: id, as: sub === ev.from ? 'evolution' : attachedKind(b, sub) };
-      b.hpLeft[id] = b.hpLeft[ev.from] ?? NaN;
-      if (Number.isNaN(b.hpLeft[id])) delete b.hpLeft[id];
-      delete b.hpLeft[ev.from];
+      if (b.damage[ev.from]) b.damage[id] = b.damage[ev.from]!;
+      delete b.damage[ev.from];
       break;
     }
     case 'attachEnergy': {
@@ -172,9 +174,14 @@ export function applyEvent(prev: Board, ev: BattleEvent): Board {
       break;
     }
     case 'damage':
-    case 'heal':
-      b.hpLeft[ev.target] = ev.hpLeft;
+      b.damage[ev.target] = (b.damage[ev.target] ?? 0) + ev.amount;
       break;
+    case 'heal': {
+      const left = Math.max(0, (b.damage[ev.target] ?? 0) - ev.amount);
+      if (left) b.damage[ev.target] = left;
+      else delete b.damage[ev.target];
+      break;
+    }
     case 'condition': {
       const list = new Set(b.conditions[ev.target] ?? []);
       if (ev.add) list.add(ev.add);
@@ -342,7 +349,7 @@ function place(b: Board, id: InstanceId, to: Zone): void {
       if (to.kind === 'hand') p.hand.push(sub);
     }
     delete b.attached[id];
-    delete b.hpLeft[id];
+    delete b.damage[id];
     delete b.conditions[id];
     b.knockedOut = b.knockedOut.filter((x) => x !== id);
   }
@@ -357,7 +364,7 @@ function clone(b: Board): Board {
       p2: clonePlayer(b.players.p2),
     },
     attached: Object.fromEntries(Object.entries(b.attached).map(([k, v]) => [k, [...v]])),
-    hpLeft: { ...b.hpLeft },
+    damage: { ...b.damage },
     conditions: Object.fromEntries(Object.entries(b.conditions).map(([k, v]) => [k, [...v]])),
     knockedOut: [...b.knockedOut],
     log: [...b.log],

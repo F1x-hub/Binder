@@ -72,7 +72,7 @@ describe('подготовка', () => {
       if (m <= 0) continue;
       found = true;
       expect(state.players.p1.mulliganBonus).toBe(m);
-      expect(events.some((e) => e.t === 'log' && e.text.startsWith('Муллиган'))).toBe(true);
+      expect(events.some((e) => e.t === 'log' && e.text.includes('муллиган'))).toBe(true);
       // Показанная при муллигане рука — открытые перемещения.
       expect(events.some((e) => e.t === 'move' && e.from.kind === 'hand' && e.to.kind === 'deck' && e.reveal)).toBe(true);
       const r = new Runner(cfg);

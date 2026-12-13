@@ -34,57 +34,36 @@ const FONT = '"Onest", "Segoe UI", system-ui, sans-serif';
 
 let backTexture: THREE.CanvasTexture | null = null;
 
-/** Рубашка Binder: тёмный карбон, серебристая рамка и знак «B». Общая на все карты. */
+/** Общая рубашка современных карт Pokémon TCG, лежит в расширении (как у 3D-карты, `src/ui/Card3D.tsx`). */
+export const CARD_BACK_URL = '/card-back.webp';
+
+/**
+ * Рубашка, общая на все карты. Пока картинка грузится (и если она не загрузилась),
+ * на холсте тёмная заглушка с рамкой; потом картинка рисуется в тот же холст, и текстура
+ * обновляется на месте — ссылка на неё не меняется (по ней сцена узнаёт карты рубашкой вверх).
+ */
 export function cardBackTexture(): THREE.CanvasTexture {
   if (backTexture) return backTexture;
   const W = 512;
   const H = Math.round((W * CARD_H) / CARD_W);
   const [c, ctx] = canvas(W, H);
-  ctx.fillStyle = '#0f1726';
+  ctx.fillStyle = '#1b3f8f';
   ctx.fillRect(0, 0, W, H);
-  // Диагональный карбон
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(22, 22, W - 44, H - 44);
-  ctx.clip();
-  for (let i = -H; i < W + H; i += 9) {
-    ctx.strokeStyle = i % 18 === 0 ? 'rgba(120,150,200,0.13)' : 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + H, H);
-    ctx.stroke();
-  }
-  const g = ctx.createRadialGradient(W / 2, H * 0.42, 20, W / 2, H / 2, H * 0.7);
-  g.addColorStop(0, 'rgba(90,120,180,0.25)');
-  g.addColorStop(1, 'rgba(0,0,0,0.45)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
-  // Рамки
-  ctx.strokeStyle = '#c8cfdb';
-  ctx.lineWidth = 6;
-  roundRect(ctx, 14, 14, W - 28, H - 28, 22);
+  ctx.strokeStyle = '#d8dde6';
+  ctx.lineWidth = 18;
+  roundRect(ctx, 9, 9, W - 18, H - 18, 22);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(200,210,230,0.35)';
-  ctx.lineWidth = 2;
-  roundRect(ctx, 30, 30, W - 60, H - 60, 14);
-  ctx.stroke();
-  // Знак
-  const s = 120;
-  ctx.fillStyle = '#0b111c';
-  roundRect(ctx, W / 2 - s / 2, H / 2 - s / 2, s, s, 22);
-  ctx.fill();
-  ctx.strokeStyle = '#dfe5ef';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.fillStyle = '#eef2f8';
-  ctx.font = `700 76px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('B', W / 2, H / 2 + 4);
-  backTexture = toTexture(c);
-  return backTexture;
+  const texture = toTexture(c);
+  backTexture = texture;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, W, H);
+    texture.needsUpdate = true;
+  };
+  img.src = CARD_BACK_URL;
+  return texture;
 }
 
 /* ───────────── Табличка вместо скана ───────────── */

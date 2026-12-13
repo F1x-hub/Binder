@@ -35,8 +35,8 @@ describe('мелочи вокруг цен', () => {
   });
 
   it('цена карты: доллары, иначе евро, иначе прочерк', () => {
-    expect(formatCardPrice({ u: 24.8, e: 3 })).toBe('$24,80');
-    expect(formatCardPrice({ u: null, e: 3.88 })).toBe('€3,88');
+    expect(formatCardPrice({ u: 24.8, e: 3 })).toBe('$24.80');
+    expect(formatCardPrice({ u: null, e: 3.88 })).toBe('€3.88');
     expect(formatCardPrice(null)).toBe('—');
   });
 

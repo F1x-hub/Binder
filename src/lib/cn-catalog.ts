@@ -446,6 +446,13 @@ export const cnCatalog = {
     return cnCardDetail(found.card, found.set);
   },
   search: async (name: string, localId: string): Promise<CardBrief[]> => searchCnIndex((await load()).index, name, localId),
+  /** Все карты с этим именем, от новых сетов к старым: по другим печатям узнаётся английское имя промо */
+  byName: async (name: string): Promise<CardBrief[]> => {
+    const wanted = name.normalize('NFKC');
+    return (await load()).index.sets
+      .flatMap((set) => set.cards.filter((card) => card.name.normalize('NFKC') === wanted).map((card) => cnBrief(card, set.id)))
+      .reverse();
+  },
   /** Карта и её сет; null — такой карты в каталоге нет */
   find: async (id: string): Promise<{ card: CnCard; set: CnSet } | null> => (await load()).cards.get(id) ?? null,
   /** Английское имя карты из PikaQian (в официальной базе английских имён нет); null — не нашлось */

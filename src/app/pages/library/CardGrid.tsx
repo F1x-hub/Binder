@@ -33,9 +33,16 @@ export function CardGrid({ cards, sort, uid, onReset }: Props) {
   return (
     <>
       {groupBySet(cards).map((group) => (
-        <section key={group.key} className={styles.panel} aria-label={group.setName}>
+        <section key={group.key} className={styles.panel} aria-label={group.set.primary}>
           <div className={styles.head}>
-            <h2 className={styles.title}>{group.setName}</h2>
+            <h2 className={styles.title} lang={group.set.lang}>
+              {group.set.primary}
+            </h2>
+            {group.set.secondary && (
+              <span className={styles.muted} lang={group.set.secondaryLang}>
+                {group.set.secondary}
+              </span>
+            )}
             <span className={styles.muted}>
               {group.printedTotal && group.note === null
                 ? setCountLabel(group.cards, group.printedTotal)

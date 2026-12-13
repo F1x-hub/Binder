@@ -1,25 +1,12 @@
 import { asiaRegionOf, findAsiaCard } from '@/lib/asia-tw';
-import { catalog, speciesName } from '@/lib/catalog';
 import { cacheGet, cachePut, cached } from '@/lib/kv-cache';
 import type { CardLanguage, TcgdexLanguage } from '@/lib/languages';
 import { findJapaneseCard, limitlessImage, type LimitlessRef } from '@/lib/limitless';
 import { nameVerdict, normalizeNumber, type Candidate } from '@/lib/matching';
 import { findShopCover } from '@/lib/jp-shops';
 import { beforeOfficial, findOfficialCard } from '@/lib/pokemon-card-jp';
-import {
-  TCGDEX_JA_TO_TCGPLAYER,
-  TCGPLAYER_JA_PROMOS,
-  firstWithImage,
-  isNumberedSet,
-  matchingPrinted,
-  matchingProducts,
-  setUrlByCode,
-  tcgplayerImage,
-  tcgplayerJaSets,
-  tcgplayerSearch,
-  tcgplayerSet,
-  type TcgplayerProduct,
-} from '@/lib/tcgplayer';
+import { TCGDEX_JA_TO_TCGPLAYER, TCGPLAYER_JA_PROMOS, firstWithImage, tcgplayerImage, type TcgplayerProduct } from '@/lib/tcgplayer';
+import { tcgplayerMatches } from '@/lib/tcgplayer-match';
 import type { CardView } from '@/lib/useCardViews';
 
 /**
@@ -166,17 +153,6 @@ const officialSource: ArtSource = {
   },
 };
 
-/** Латинская часть имени TCGdex: «Snorlax（デルタ種）» → «Snorlax»; японское имя — null. */
-function latinPart(name: string): string | null {
-  const latin = name.replace(/[^\x20-\x7e]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return /[A-Za-z]{3}/.test(latin) ? latin : null;
-}
-
-/**
- * Английское имя вида по номеру в покедексе: самое частое имя английских карт TCGdex с этим
- * номером («Bulbasaur»). Нужно для PMCG и neo, где номеров нет и карту узнают по имени и HP.
- */
-
 const tcgplayerFound = (product: TcgplayerProduct | null): ArtFound | null =>
   product ? { low: tcgplayerImage(product.id, 'low'), high: tcgplayerImage(product.id, 'high'), source: 'tcgplayer' } : null;
 
@@ -199,34 +175,7 @@ const tcgplayerSource: ArtSource = {
     return card.catalog === null && Boolean(card.englishName) && Boolean(card.total || promo);
   },
   find: async (card) => {
-    const promo = card.set ? TCGPLAYER_JA_PROMOS[card.set.toUpperCase()] : undefined;
-    if (card.catalog === null) {
-      const products = promo ? await tcgplayerSet(promo) : await tcgplayerSearch(card.englishName!);
-      const total = promo ? card.set!.toUpperCase() : card.total!;
-      return tcgplayerFound(await firstWithImage(matchingPrinted(products, { number: card.number, total, englishName: card.englishName! })));
-    }
-    const old = TCGDEX_JA_TO_TCGPLAYER[card.set!];
-    const setUrl = old ?? promo ?? setUrlByCode(await tcgplayerJaSets(), card.set!);
-    if (!setUrl) return null;
-    const products = await tcgplayerSet(setUrl);
-    const detail = card.cardId ? await catalog.card(card.cardId, 'ja').catch(() => null) : null;
-    const englishNames = [card.englishName, detail ? latinPart(detail.name) : null, latinPart(card.name)].filter(
-      (name): name is string => Boolean(name),
-    );
-    // Без номеров (PMCG, neo) карту узнают по виду покемона и HP
-    if (!isNumberedSet(products) && detail?.dexId?.[0]) {
-      const species = await speciesName(detail.dexId[0]).catch(() => null);
-      if (species) englishNames.push(species);
-    }
-    const matches = matchingProducts(products, {
-      number: card.number,
-      total: promo ? card.set!.toUpperCase() : (card.total ?? null),
-      hp: detail?.hp ?? null,
-      category: detail?.category ?? null,
-      englishNames,
-      trustNumbers: Boolean(old),
-    });
-    return tcgplayerFound(await firstWithImage(matches));
+    return tcgplayerFound(await firstWithImage(await tcgplayerMatches(card)));
   },
 };
 

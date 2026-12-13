@@ -2,7 +2,7 @@ import { cardDetails } from '@/lib/card-details';
 import { catalog } from '@/lib/catalog';
 import { cnCatalog } from '@/lib/cn-catalog';
 import type { PrintedCard } from '@/lib/collection';
-import { catalogFor, catalogIdOf, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
+import { baseDocId, catalogFor, catalogIdOf, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
 import { findJapaneseCard, japaneseCardText, limitlessImage, type LimitlessRef } from '@/lib/limitless';
 import { nameVerdict } from '@/lib/matching';
 import { CatalogError, cardImage, type CardDetail } from '@/lib/tcgdex';
@@ -40,7 +40,9 @@ export type BattleCardOptions = {
 };
 
 /** Язык и ID в каталоге по ID документа альбома: «SV2a-094_ja», «x-ja-MBG-3», «sv03-125». */
-export function parseDocId(docId: string): { lang: CardLanguage; custom: boolean; cardId: string } {
+export function parseDocId(fullId: string): { lang: CardLanguage; custom: boolean; cardId: string } {
+  // Хвост версии («__first») к карте каталога не относится: и 1-е издание, и Unlimited — одна боевая карта
+  const docId = baseDocId(fullId);
   const custom = docId.match(/^x-(zh-cn|zh-tw|[a-z]{2}|other)-(.+)$/);
   if (custom && isCardLanguage(custom[1])) return { lang: custom[1], custom: true, cardId: custom[2]! };
   const suffix = docId.match(/_(zh-cn|zh-tw|[a-z]{2}|other)$/);

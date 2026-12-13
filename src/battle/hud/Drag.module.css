@@ -1,0 +1,301 @@
+/*
+ * Перетаскивание в бою (DragLayer.tsx). Цвета — переменные --battle-* из Hud.module.css:
+ * слой лежит внутри его корня. Порядок слоёв: ловушка кликов (0) < карты руки (0…n) <
+ * ручка активного (40) < значки способностей (45) < панели (60) < места (65) <
+ * стрелка (88) < карта под курсором (90) < подсказка (95) < меню выбора (96).
+ */
+
+.capture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+/* ───────────── Допустимые места ───────────── */
+
+.target,
+.tableTarget {
+  position: absolute;
+  z-index: 65;
+  padding: 0;
+  border-radius: 10px;
+  pointer-events: auto;
+  background: rgb(79 224 138 / 0.12);
+  border: 2px solid rgb(79 224 138 / 0.75);
+  box-shadow: 0 0 18px rgb(79 224 138 / 0.4);
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+  animation: targetPulse 1.6s ease-in-out infinite;
+}
+
+.tableTarget {
+  z-index: 64;
+  border-style: dashed;
+  border-radius: 18px;
+  background: rgb(79 224 138 / 0.04);
+}
+
+.target[data-strong],
+.tableTarget[data-strong],
+.target:hover,
+.target:focus-visible,
+.tableTarget:focus-visible {
+  background: rgb(79 224 138 / 0.2);
+  border-color: var(--battle-playable);
+  box-shadow:
+    0 0 0 2px rgb(79 224 138 / 0.35),
+    0 0 34px rgb(79 224 138 / 0.6);
+  animation: none;
+}
+
+.target[data-strong] {
+  transform: scale(1.05);
+}
+
+/* Цели запроса движка (новый активный, цель эффекта) — золотом */
+.target[data-kind='prompt'] {
+  background: rgb(255 211 107 / 0.1);
+  border-color: rgb(255 211 107 / 0.75);
+  box-shadow: 0 0 18px rgb(255 211 107 / 0.35);
+}
+
+.target[data-kind='prompt']:hover,
+.target[data-kind='prompt']:focus-visible {
+  background: rgb(255 211 107 / 0.22);
+  border-color: var(--battle-gold);
+}
+
+@keyframes targetPulse {
+  50% {
+    box-shadow: 0 0 26px rgb(79 224 138 / 0.5);
+  }
+}
+
+.target[data-reduced],
+.tableTarget[data-reduced] {
+  animation: none;
+  transition: none;
+}
+
+/* ───────────── Карта под курсором ───────────── */
+
+.ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  pointer-events: none;
+  border-radius: 8px;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: transform 70ms linear;
+  filter: drop-shadow(0 26px 24px rgb(0 0 0 / 0.6)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.45));
+}
+
+.ghost img,
+.ghost > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.ghost[data-over] img {
+  box-shadow: 0 0 0 3px var(--battle-playable), 0 0 26px rgb(79 224 138 / 0.7);
+}
+
+.ghost[data-parked] {
+  transition: transform 140ms ease-out;
+  filter: drop-shadow(0 12px 14px rgb(0 0 0 / 0.6));
+}
+
+.ghost[data-reduced] {
+  transition: none;
+}
+
+/* ───────────── Стрелка прицела ───────────── */
+
+.arrowLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 88;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.arrowShadow {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.45);
+  stroke-width: 15;
+  stroke-linecap: round;
+}
+
+.arrowLine {
+  fill: none;
+  stroke: var(--battle-mine);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 16 11;
+  animation: arrowRun 600ms linear infinite;
+}
+
+.arrow[data-on] .arrowLine {
+  stroke: var(--battle-gold);
+}
+
+@keyframes arrowRun {
+  to {
+    stroke-dashoffset: -27;
+  }
+}
+
+.reticle {
+  fill: rgb(0 0 0 / 0.35);
+  stroke: var(--battle-mine);
+  stroke-width: 4;
+}
+
+.reticleCross {
+  stroke: var(--battle-mine);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.arrow[data-on] .reticle {
+  fill: rgb(255 211 107 / 0.3);
+  stroke: var(--battle-gold);
+}
+
+.arrow[data-on] .reticleCross {
+  stroke: var(--battle-gold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrowLine {
+    animation: none;
+  }
+
+  .target,
+  .tableTarget {
+    animation: none;
+  }
+}
+
+/* ───────────── Подсказка у курсора ───────────── */
+
+.cursorHint {
+  position: absolute;
+  z-index: 95;
+  transform: translate(20px, 20px);
+  max-width: 280px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  background: rgb(14 20 32 / 0.94);
+  border: 1px solid var(--battle-playable);
+  border-radius: var(--battle-radius-sm);
+  box-shadow: var(--battle-shadow);
+}
+
+.cursorHint[data-kind='no'] {
+  border-color: var(--battle-danger);
+  font-weight: 500;
+}
+
+/* ───────────── Карта в руке курсора (клик-клик) ───────────── */
+
+.holdBar {
+  position: absolute;
+  /* В левом нижнем углу, левее руки: посередине полоса закрыла бы скамейки, а это цели */
+  left: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  z-index: 70;
+  width: min(300px, calc(50vw - 24px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  pointer-events: auto;
+  background: rgb(14 20 32 / 0.94);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  box-shadow: var(--battle-shadow);
+}
+
+.holdText {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.holdText span {
+  color: var(--battle-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ───────────── Выбор атаки после броска стрелки ───────────── */
+
+.pick {
+  position: absolute;
+  z-index: 96;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  pointer-events: auto;
+  background: rgb(14 20 32 / 0.96);
+  border: 1px solid var(--battle-line);
+  border-radius: var(--battle-radius);
+  box-shadow: var(--battle-shadow);
+}
+
+/* ───────────── Ручка своего активного и способности ───────────── */
+
+.grip {
+  position: absolute;
+  z-index: 40;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transition: box-shadow 120ms ease-out;
+}
+
+.grip:hover,
+.grip:focus-visible,
+.grip[data-on] {
+  box-shadow: 0 0 0 2px rgb(255 154 60 / 0.8), 0 0 24px rgb(255 154 60 / 0.5);
+}
+
+.ability {
+  position: absolute;
+  z-index: 45;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  max-width: 180px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #1a1203 !important;
+  background: var(--battle-gold);
+  border: 1px solid #fff1c4;
+  border-radius: var(--battle-radius-sm);
+  box-shadow: 0 0 18px rgb(255 211 107 / 0.55);
+}

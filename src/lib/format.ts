@@ -1,6 +1,9 @@
+import { isMarketPrice, type CardPrice } from '@/lib/price-refresh';
 const pluralRules = new Intl.PluralRules('ru-RU');
 const wholeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-const withCents = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Деньги — в английской записи: «$1,284.50» (решение владельца 23 ноября 2026); остальные числа — в русской. */
+const wholeMoney = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const withCents = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Неразрывный пробел: число и слово не разъезжаются по строкам. */
 export const NBSP = String.fromCharCode(0xa0);
@@ -40,16 +43,17 @@ export function countLabel(n: number, forms: WordForms): string {
 }
 
 /**
- * Цена в долларах. Суммы коллекции и цены карт — с центами («$5,81», «$1 284,50»): владелец
- * попросил точные суммы вместо округлённых из макетов. Без центов («$1 284») — где точность не нужна.
+ * Цена в долларах — основная валюта Binder. Суммы коллекции и цены карт — с центами («$5.81», «$1,284.50»):
+ * владелец попросил точные суммы вместо округлённых из макетов. Без центов («$1,284») — где точность не нужна.
  */
 export function formatUsd(value: number, cents = false): string {
-  return `$${(cents ? withCents : wholeNumber).format(value)}`;
+  return `$${(cents ? withCents : wholeMoney).format(value)}`;
 }
 
-/** Цена карты: доллары TCGplayer, а если их нет — евро Cardmarket, иначе прочерк. */
-export function formatCardPrice(price: { u: number | null; e: number | null } | null | undefined): string {
-  if (price?.u != null) return formatUsd(price.u, true);
+/** Цена карты в долларах; евро — только если нет курса (inDollars в src/lib/price-finder.ts), иначе прочерк. */
+export function formatCardPrice(price: CardPrice | null | undefined): string {
+  // Ориентир (магазин, предложение, японская пара) помечен: это не рыночная цена этой карты
+  if (price?.u != null) return isMarketPrice(price) ? formatUsd(price.u, true) : `≈${NBSP}${formatUsd(price.u, true)}`;
   if (price?.e != null) return `€${withCents.format(price.e)}`;
   return '—';
 }

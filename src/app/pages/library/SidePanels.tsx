@@ -5,6 +5,7 @@ import { formatCardPrice } from '@/lib/format';
 import { mostValuable, setProgress } from '@/lib/library-filters';
 import type { CardView } from '@/lib/useCardViews';
 import { CardImage } from '@/ui/CardImage';
+import { SetName } from '@/ui/SetName';
 import { cx } from '@/ui/cx';
 import { cardHref, nameLang, namesOf, numberLabel } from './AlbumCard';
 import styles from './SidePanels.module.css';
@@ -44,7 +45,10 @@ export function SidePanels({ cards, activeSet, onPickSet }: Props) {
                     onClick={() => onPickSet(active ? null : set.key)}
                   >
                     <span className={styles.setLine}>
-                      <span className={styles.setName}>{set.setName}</span>
+                      <span className={styles.setName} lang={set.set.lang} title={set.set.secondary ?? undefined}>
+                        {set.set.primary}
+                        {set.edition && ` · ${set.edition}`}
+                      </span>
                       <span className={styles.setCount} title={set.secret > 0 ? 'Секретные — карты с номером больше числа карт сета' : undefined}>
                         {set.owned} / {set.total}
                         {set.secret > 0 && ` · +${set.secret}`}
@@ -89,7 +93,7 @@ export function SidePanels({ cards, activeSet, onPickSet }: Props) {
                       <span className={styles.topName} lang={nameLang(card)}>
                         {names.primary}
                       </span>
-                      <span className={styles.topSet}>{card.setName}</span>
+                      <SetName of={card} show="primary" className={styles.topSet} />
                     </span>
                     <span className={styles.topPrice}>{formatCardPrice(card.price)}</span>
                   </Link>

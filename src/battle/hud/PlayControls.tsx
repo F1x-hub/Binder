@@ -6,9 +6,10 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { BattleAction, BattleCard, InstanceId, LegalAction, ManualOp, PlayerId, Prompt, SpecialCondition, Zone } from '../contract';
-import type { GameState } from '../engine';
+import type { ApplyResult, GameState } from '../engine';
 import { ENERGY_COLOR } from '../scene/palette';
 import type { Anchors } from '../scene/battle-scene';
+import { onlyEndTurnLeft, planActive, type DragPlan } from './targeting';
 import styles from './Hud.module.css';
 import play from './Play.module.css';
 
@@ -37,6 +38,8 @@ export interface PlayHudProps {
   onDismissNotice(key: number): void;
   onDismissError(): void;
   act(by: PlayerId, action: BattleAction): void;
+  /** Проба действия без последствий: спросит ли тренер цель на столе (стрелка вместо карты). */
+  simulate?(by: PlayerId, action: BattleAction): ApplyResult | null;
 }
 
 const CONDITIONS: Array<[SpecialCondition, string]> = [
@@ -97,7 +100,7 @@ function Thumb({ card, label }: { card: BattleCard | undefined; label?: string }
 
 /* ───────────── Корень ───────────── */
 
-export function PlayControls(p: PlayHudProps & { anchors: Anchors | null; selected: InstanceId | null; onSelect(id: InstanceId | null): void; onZoom(docId: string): void }) {
+export function PlayControls(p: PlayHudProps & { anchors: Anchors | null; inputActive: boolean; onHold(plan: DragPlan): void }) {
   const { state, actor } = p;
   const [toolbox, setToolbox] = useState(false);
   const enabled = !!actor && !p.busy;
@@ -107,8 +110,8 @@ export function PlayControls(p: PlayHudProps & { anchors: Anchors | null; select
   return (
     <>
       {p.botThinking && <div className={play.status}>{p.names.p2} думает…</div>}
-      {actor && state.phase === 'setup' && !prompt && !p.selected && (
-        <SetupBar state={state} actor={actor} legal={p.legal} enabled={enabled} names={p.names} act={act} />
+      {actor && state.phase === 'setup' && !prompt && (
+        <SetupBar state={state} actor={actor} legal={p.legal} enabled={enabled} dim={p.inputActive} names={p.names} act={act} />
       )}
       {actor && state.phase === 'play' && !prompt && p.anchors && (
         <ActionPanel
@@ -116,29 +119,14 @@ export function PlayControls(p: PlayHudProps & { anchors: Anchors | null; select
           actor={actor}
           legal={p.legal}
           enabled={enabled}
+          dim={p.inputActive}
           anchors={p.anchors}
           act={act}
+          onHold={p.onHold}
           onToolbox={() => setToolbox(true)}
         />
       )}
       {prompt && <PromptPanel state={state} prompt={prompt} legal={p.legal} enabled={!p.busy} names={p.names} act={act} />}
-      {actor && p.selected && !prompt && state.players[p.handPlayer].hand.includes(p.selected) && (
-        <HandActions
-          state={state}
-          id={p.selected}
-          legal={p.legal}
-          enabled={enabled && p.handPlayer === actor}
-          act={(a) => {
-            p.onSelect(null);
-            act(a);
-          }}
-          onZoom={() => {
-            const d = cardOf(state, p.selected!)?.docId;
-            if (d) p.onZoom(d);
-          }}
-          onClose={() => p.onSelect(null)}
-        />
-      )}
       {toolbox && actor && state.phase === 'play' && (
         <Toolbox state={state} actor={actor} enabled={enabled} act={act} onClose={() => setToolbox(false)} />
       )}
@@ -181,6 +169,7 @@ function SetupBar({
   actor,
   legal,
   enabled,
+  dim,
   names,
   act,
 }: {
@@ -188,16 +177,17 @@ function SetupBar({
   actor: PlayerId;
   legal: LegalAction[];
   enabled: boolean;
+  dim: boolean;
   names: Record<PlayerId, string>;
   act(a: BattleAction): void;
 }) {
   const p = state.players[actor];
   const ready = legal.filter((e) => e.action.a === 'ready');
   const text = p.active
-    ? 'Выложите базовых на скамейку (карта в руке → «На скамейку») или нажмите «Готов».'
-    : 'Выберите активного покемона: нажмите базового покемона в руке.';
+    ? 'Перетащите базовых покемонов на скамейку или нажмите «Готов».'
+    : 'Перетащите базового покемона из руки в активную зону.';
   return (
-    <div className={play.bar} role="group" aria-label="Подготовка">
+    <div className={play.bar} data-dim={dim || undefined} role="group" aria-label="Подготовка">
       <div>
         <div className={play.barTitle}>Подготовка · {names[actor]}</div>
         <div className={play.barText}>{text}</div>
@@ -205,6 +195,7 @@ function SetupBar({
       <button
         type="button"
         className={styles.primary}
+        data-glow={(enabled && onlyEndTurnLeft(legal, 'ready')) || undefined}
         disabled={!enabled || !ready.some((e) => e.ok)}
         title={reasonOf(ready)}
         onClick={() => act({ a: 'ready' })}
@@ -222,19 +213,22 @@ function ActionPanel({
   actor,
   legal,
   enabled,
+  dim,
   anchors,
   act,
+  onHold,
   onToolbox,
 }: {
   state: GameState;
   actor: PlayerId;
   legal: LegalAction[];
   enabled: boolean;
+  dim: boolean;
   anchors: Anchors;
   act(a: BattleAction): void;
+  onHold(plan: DragPlan): void;
   onToolbox(): void;
 }) {
-  const [targetsFor, setTargetsFor] = useState<null | { kind: 'attack'; index: number } | { kind: 'retreat' }>(null);
   const active = state.players[actor].active;
   const card = active ? cardOf(state, active.top) : undefined;
   const a = anchors[`active:${actor}`];
@@ -248,16 +242,23 @@ function ActionPanel({
   const endTurn = of('endTurn');
   const retreats = of('retreat');
   const abilities = of('useAbility');
+  const glow = enabled && onlyEndTurnLeft(legal);
 
   if (state.afterAttack) {
     return (
-      <div className={`${styles.attackMenu} ${play.panel}`} style={style} role="group" aria-label="После атаки">
+      <div className={`${styles.attackMenu} ${play.panel}`} data-dim={dim || undefined} style={style} role="group" aria-label="После атаки">
         <p className={styles.menuText}>Атака была. Её эффект делается руками — «Инструменты», потом «Завершить ход».</p>
         <div className={styles.attackActions}>
           <button type="button" className={styles.secondary} disabled={!enabled} onClick={onToolbox}>
             Инструменты
           </button>
-          <button type="button" className={styles.primary} disabled={!enabled || !endTurn.some((e) => e.ok)} onClick={() => act({ a: 'endTurn' })}>
+          <button
+            type="button"
+            className={styles.primary}
+            data-glow={glow || undefined}
+            disabled={!enabled || !endTurn.some((e) => e.ok)}
+            onClick={() => act({ a: 'endTurn' })}
+          >
             Завершить ход
           </button>
         </div>
@@ -265,54 +266,8 @@ function ActionPanel({
     );
   }
 
-  const choose = (entries: LegalAction[], back: () => void) => (
-    <div className={play.targets}>
-      {entries
-        .filter((e) => e.ok)
-        .map((e) => {
-          const id = e.action.a === 'attack' ? e.action.targets?.[0] : e.action.a === 'retreat' ? e.action.to : undefined;
-          return (
-            <button
-              key={JSON.stringify(e.action)}
-              type="button"
-              className={play.targetButton}
-              disabled={!enabled}
-              onClick={() => {
-                setTargetsFor(null);
-                act(e.action);
-              }}
-            >
-              <Thumb card={id ? cardOf(state, id) : undefined} />
-              <span>{id ? `${nameOf(state, id)} · ${placeOf(state, id)}` : 'Без цели'}</span>
-            </button>
-          );
-        })}
-      <button type="button" className={styles.secondary} onClick={back}>
-        Назад
-      </button>
-    </div>
-  );
-
-  if (targetsFor?.kind === 'attack') {
-    const entries = of('attack').filter((e) => e.action.a === 'attack' && e.action.index === targetsFor.index);
-    return (
-      <div className={`${styles.attackMenu} ${play.panel}`} style={style} role="group" aria-label="Цель атаки">
-        <div className={styles.menuLabel}>Кого ударить на скамейке соперника?</div>
-        {choose(entries, () => setTargetsFor(null))}
-      </div>
-    );
-  }
-  if (targetsFor?.kind === 'retreat') {
-    return (
-      <div className={`${styles.attackMenu} ${play.panel}`} style={style} role="group" aria-label="Отступление">
-        <div className={styles.menuLabel}>Кто выходит вместо активного?</div>
-        {choose(retreats, () => setTargetsFor(null))}
-      </div>
-    );
-  }
-
   return (
-    <div className={`${styles.attackMenu} ${play.panel}`} style={style} role="group" aria-label="Действия активного покемона">
+    <div className={`${styles.attackMenu} ${play.panel}`} data-dim={dim || undefined} style={style} role="group" aria-label="Действия активного покемона">
       {(card?.attacks ?? []).map((atk, index) => {
         const entries = of('attack').filter((e) => e.action.a === 'attack' && e.action.index === index);
         const ok = entries.some((e) => e.ok);
@@ -326,7 +281,8 @@ function ActionPanel({
             className={styles.attack}
             disabled={!enabled || !ok}
             onClick={() => {
-              if (withTargets.length > 0) setTargetsFor({ kind: 'attack', index });
+              // Атака по скамейке соперника: стрелка от активного к цели
+              if (withTargets.length > 0) onHold(planActive(state, actor, legal, { attack: index }));
               else {
                 const e = entries.find((x) => x.ok);
                 if (e) act(e.action);
@@ -355,18 +311,25 @@ function ActionPanel({
           className={styles.secondary}
           disabled={!enabled || !retreats.some((e) => e.ok)}
           title={reasonOf(retreats)}
-          onClick={() => setTargetsFor({ kind: 'retreat' })}
+          onClick={() => onHold(planActive(state, actor, legal, { retreat: true }))}
         >
           Отступить
         </button>
         <button type="button" className={styles.secondary} disabled={!enabled} onClick={onToolbox}>
           Инструменты
         </button>
-        <button type="button" className={styles.primary} disabled={!enabled || !endTurn.some((e) => e.ok)} onClick={() => act({ a: 'endTurn' })}>
+        <button
+          type="button"
+          className={styles.primary}
+          data-glow={glow || undefined}
+          disabled={!enabled || !endTurn.some((e) => e.ok)}
+          onClick={() => act({ a: 'endTurn' })}
+        >
           Завершить ход
         </button>
       </div>
       {!retreats.some((e) => e.ok) && reasonOf(retreats) && <p className={play.hint}>Отступить нельзя: {reasonOf(retreats)}</p>}
+      {enabled && <p className={play.hint}>Тяните от своего активного: к сопернику — атака, на скамейку — отступление.</p>}
     </div>
   );
 }
@@ -407,105 +370,6 @@ function abilityButtons(state: GameState, entries: LegalAction[], enabled: boole
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/* ───────────── Карта из руки ───────────── */
-
-const HAND_KINDS: Array<{ kind: BattleAction['a']; label: string }> = [
-  { kind: 'placeActive', label: 'Активным' },
-  { kind: 'placeBench', label: 'На скамейку' },
-  { kind: 'playBasic', label: 'На скамейку' },
-  { kind: 'evolve', label: 'Эволюция' },
-  { kind: 'attachEnergy', label: 'Прикрепить' },
-  { kind: 'playTrainer', label: 'Сыграть' },
-];
-
-function HandActions({
-  state,
-  id,
-  legal,
-  enabled,
-  act,
-  onZoom,
-  onClose,
-}: {
-  state: GameState;
-  id: InstanceId;
-  legal: LegalAction[];
-  enabled: boolean;
-  act(a: BattleAction): void;
-  onZoom(): void;
-  onClose(): void;
-}) {
-  const card = cardOf(state, id);
-  const mine = legal.filter((e) => 'card' in e.action && e.action.card === id);
-  const groups = HAND_KINDS.map((k) => ({ ...k, entries: mine.filter((e) => e.action.a === k.kind) })).filter((g) => g.entries.length > 0);
-  const okGroups = groups.filter((g) => g.entries.some((e) => e.ok));
-  // Причина — от того действия, которое для этой карты главное
-  const main =
-    card?.category === 'Energy'
-      ? 'attachEnergy'
-      : card?.category === 'Trainer'
-        ? 'playTrainer'
-        : state.phase === 'setup'
-          ? 'placeActive'
-          : card?.stage && card.stage !== 'Basic'
-            ? 'evolve'
-            : 'playBasic';
-  const why = okGroups.length === 0 ? (groups.find((g) => g.kind === main)?.entries.find((e) => e.reason)?.reason ?? groups[0]?.entries[0]?.reason) : undefined;
-  const target = (a: BattleAction): InstanceId | undefined =>
-    a.a === 'evolve' || a.a === 'attachEnergy' ? a.target : a.a === 'playTrainer' ? a.targets?.[0] : undefined;
-
-  return (
-    <div className={`${play.handActions} ${play.panel}`} role="dialog" aria-label={card?.name ?? 'Карта'}>
-      <div className={play.handHead}>
-        <Thumb card={card} />
-        <div>
-          <div className={play.barTitle}>{card?.name}</div>
-          <div className={play.barText}>{card?.text ?? card?.attacks?.map((a) => a.name).join(' · ') ?? ''}</div>
-        </div>
-      </div>
-      {okGroups.map((g) => {
-        const ok = g.entries.filter((e) => e.ok);
-        const targets = ok.filter((e) => target(e.action));
-        return (
-          <div key={g.kind} className={play.handGroup}>
-            {targets.length === 0 ? (
-              <button type="button" className={styles.primary} disabled={!enabled} onClick={() => act(ok[0]!.action)}>
-                {g.label}
-              </button>
-            ) : (
-              <>
-                <div className={styles.menuLabel}>{g.label}: на кого</div>
-                <div className={play.targets}>
-                  {targets.map((e) => {
-                    const t = target(e.action)!;
-                    return (
-                      <button key={JSON.stringify(e.action)} type="button" className={play.targetButton} disabled={!enabled} onClick={() => act(e.action)}>
-                        <Thumb card={cardOf(state, t)} />
-                        <span>
-                          {nameOf(state, t)} · {placeOf(state, t)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })}
-      {why && <p className={play.hint}>Сейчас нельзя: {why}</p>}
-      <div className={styles.menuRow}>
-        <button type="button" className={styles.secondary} onClick={onZoom}>
-          Крупно
-        </button>
-        <button type="button" className={styles.secondary} onClick={onClose}>
-          Закрыть
-        </button>
-      </div>
     </div>
   );
 }

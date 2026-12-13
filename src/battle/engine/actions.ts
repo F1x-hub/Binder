@@ -146,7 +146,7 @@ function choose(g: Game, by: PlayerId, promptId: string, picks: string[]): void 
     case 'chooseFirst': {
       s.first = picks[0] === 'first' ? by : other(by);
       s.current = s.first;
-      log(g, `Первым ходит ${s.first}.`);
+      log(g, `Первым ходит: ${s.first}.`);
       return;
     }
     case 'mulliganDraw': {

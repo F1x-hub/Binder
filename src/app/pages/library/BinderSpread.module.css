@@ -204,8 +204,61 @@
 
 /* На месте цены — номер карты в сете */
 .missingNumber {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* Недостающая карта ведёт в магазин: при наведении и фокусе скан проступает, под ним — название магазина */
+.missingLink {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-width: 0;
+  border-radius: var(--radius-inner);
+  text-decoration: none;
+}
+
+.missingLink:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.missingCover img {
+  transition: opacity 0.15s ease;
+}
+
+.missingLink:is(:hover, :focus-visible) .missingCover img {
+  opacity: 0.85;
+}
+
+.buy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--link);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.missingLink:is(:hover, :focus-visible) .buy {
+  opacity: 1;
+}
+
+/* Без наведения (телефон, планшет) магазин виден сразу */
+@media (hover: none) {
+  .buy {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .missingCover img,
+  .buy {
+    transition: none;
+  }
 }
 
 /*

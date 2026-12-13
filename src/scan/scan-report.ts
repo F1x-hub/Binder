@@ -5,6 +5,8 @@ import type { Photo, ScanItem } from '@/scan/useScan';
 export type PhotoLog = {
   firstPass: string | null;
   secondPass: Array<{ cards: number[]; raw: string | null; error?: string }>;
+  /** Ответы о метке первого издания */
+  editions?: Array<{ card: string; raw: string }>;
 };
 
 /** Ответ модели как JSON, если он разбирается; иначе строкой — чтобы в отчёте было видно, что пришло. */
@@ -65,6 +67,7 @@ export function scanReport(photos: readonly Photo[], items: readonly ScanItem[],
             raw: rawJson(batch.raw),
             ...(batch.error ? { error: batch.error } : {}),
           })),
+          editions: (log?.editions ?? []).map(({ card, raw }) => ({ card, raw: rawJson(raw) })),
           cards: items
             .filter((item) => item.photoId === photo.id)
             .map((item) => ({
@@ -74,6 +77,8 @@ export function scanReport(photos: readonly Photo[], items: readonly ScanItem[],
               byLook: item.byLook,
               bestLook: item.bestLook,
               searchFailed: item.searchFailed,
+              edition: item.edition ?? null,
+              print: item.print ?? null,
               pick: item.pick ? brief(item.pick, item.likeness) : null,
               options: item.options.map((option) => brief(option, item.likeness)),
             })),

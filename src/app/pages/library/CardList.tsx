@@ -1,16 +1,17 @@
 import { Link } from 'wouter';
 import { viewArt } from '@/lib/card-art';
-import { CONDITION_LABELS, type Variant } from '@/lib/collection';
+import { finishLabel } from '@/lib/card-version';
+import { CONDITION_LABELS } from '@/lib/collection';
 import { CARD_FORMS, countLabel, formatCardPrice } from '@/lib/format';
 import { LANGUAGE_LABELS, htmlLang } from '@/lib/languages';
 import { SORT_LABELS, type LibrarySort } from '@/lib/library-filters';
+import { setNames } from '@/lib/set-names';
 import type { CardView } from '@/lib/useCardViews';
 import { CardImage } from '@/ui/CardImage';
 import { RemoveButton, cardHref, nameLang, namesOf, numberLabel } from './AlbumCard';
 import styles from './CardList.module.css';
 import { NothingFound } from './NothingFound';
 
-const FINISH: Record<Variant, string> = { normal: 'Обычная', holo: 'Голо', reverse: 'Реверс' };
 
 type Props = { cards: CardView[]; sort: LibrarySort; uid: string | null; onReset: () => void };
 
@@ -82,9 +83,11 @@ export function CardList({ cards, sort, uid, onReset }: Props) {
                         </div>
                       </div>
                     </td>
-                    <td className={styles.set}>{card.setName}</td>
+                    <td className={styles.set}>
+                      <SetCell card={card} />
+                    </td>
                     <td title={LANGUAGE_LABELS[card.lang].card}>{LANGUAGE_LABELS[card.lang].short}</td>
-                    <td>{FINISH[card.variant ?? 'normal']}</td>
+                    <td>{finishLabel(card.variant, card.version)}</td>
                     <td title={CONDITION_LABELS[condition]}>{condition}</td>
                     <td className={styles.numeric}>{card.count}</td>
                     <td className={styles.numeric}>{formatCardPrice(card.price)}</td>
@@ -101,5 +104,20 @@ export function CardList({ cards, sort, uid, onReset }: Props) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Сет в таблице: английское имя, под ним оригинальное. */
+function SetCell({ card }: { card: CardView }) {
+  const set = setNames(card);
+  return (
+    <div className={styles.cardText}>
+      <span lang={set.lang}>{set.primary}</span>
+      {set.secondary && (
+        <span className={styles.sub} lang={set.secondaryLang}>
+          {set.secondary}
+        </span>
+      )}
+    </div>
   );
 }

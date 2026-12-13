@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { viewArt } from '@/lib/card-art';
+import { versionLabel } from '@/lib/card-version';
 import { removeOne } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
@@ -71,7 +72,10 @@ export function AlbumCard({ card, uid, className }: { card: CardView; uid: strin
         >
           {names.primary}
         </span>
-        <span className={styles.price}>{formatCardPrice(card.price)}</span>
+        <span className={styles.price}>
+          {formatCardPrice(card.price)}
+          {card.version && <span className={styles.version}> · {versionLabel(card.version)}</span>}
+        </span>
       </figcaption>
     </figure>
   );

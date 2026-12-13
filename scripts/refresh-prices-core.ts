@@ -134,6 +134,7 @@ export function japaneseTargets(cards: OwnedCard[], details: Map<string, CardDet
           englishName: null,
           resolveEnglishName: () => findJapaneseCard(card.setId, number).then((found) => found?.englishName ?? null),
           printing,
+          ...(card.version ? { version: card.version } : {}),
           verifyName: false,
         },
       ];
@@ -148,6 +149,7 @@ export function japaneseTargets(cards: OwnedCard[], details: Map<string, CardDet
           total: printed.total,
           englishName: printed.englishName,
           printing,
+          ...(card.version ? { version: card.version } : {}),
           verifyName: true,
         },
       ];

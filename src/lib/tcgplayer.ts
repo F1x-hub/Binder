@@ -89,6 +89,13 @@ export type TcgplayerProduct = {
   setName?: string;
   /** Английские имена атак («Bite», «Sonic Noise»), если поиск их отдал */
   attacks?: string[];
+  /** ID сета у TCGplayer: под ним лежат цены в TCGCSV (src/lib/tcgcsv.ts) */
+  groupId?: number;
+  /** Рыночная цена товара без различия печатей и самое дешёвое предложение, в долларах */
+  marketPrice?: number;
+  lowestPrice?: number;
+  /** «Art Rare», «Common»; «None» не пишется */
+  rarity?: string;
 };
 
 type RawProduct = {
@@ -96,6 +103,10 @@ type RawProduct = {
   productName?: unknown;
   setName?: unknown;
   sealed?: unknown;
+  setId?: unknown;
+  marketPrice?: unknown;
+  lowestPrice?: unknown;
+  rarityName?: unknown;
   customAttributes?: { number?: unknown; hp?: unknown; cardType?: unknown; attack1?: unknown; attack2?: unknown; attack3?: unknown; attack4?: unknown } | null;
 };
 
@@ -114,8 +125,14 @@ export function productFrom(raw: RawProduct): TcgplayerProduct | null {
     type: typeof type === 'string' ? type : null,
     ...(typeof raw.setName === 'string' && raw.setName.trim() ? { setName: raw.setName.trim() } : {}),
     ...attacksOf(raw.customAttributes),
+    ...(typeof raw.setId === 'number' ? { groupId: raw.setId } : {}),
+    ...(positive(raw.marketPrice) ? { marketPrice: positive(raw.marketPrice)! } : {}),
+    ...(positive(raw.lowestPrice) ? { lowestPrice: positive(raw.lowestPrice)! } : {}),
+    ...(typeof raw.rarityName === 'string' && raw.rarityName && raw.rarityName !== 'None' ? { rarity: raw.rarityName } : {}),
   };
 }
+
+const positive = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
 /** Имя атаки из «[Colorless][Colorless] Knock Away (20+)<br> Flip a coin…» → «Knock Away». */
 export function attackName(text: string): string | null {
@@ -140,12 +157,15 @@ export function tcgplayerImage(productId: number, size: 'low' | 'high'): string 
 
 type RawPage = { totalResults?: number; results?: RawProduct[]; aggregations?: { setName?: Array<{ urlValue?: unknown; value?: unknown }> } };
 
-async function request(query: string, setName: string | null, from: number, size: number): Promise<RawPage | undefined> {
+/** Каталог TCGplayer: японские карты или английские. */
+export type TcgplayerLine = 'pokemon-japan' | 'pokemon';
+
+async function request(query: string, setName: string | null, from: number, size: number, line: TcgplayerLine = 'pokemon-japan'): Promise<RawPage | undefined> {
   const body = {
     algorithm: 'sales_synonym_v2',
     from,
     size,
-    filters: { term: { productLineName: ['pokemon-japan'], ...(setName ? { setName: [setName] } : {}) }, range: {}, match: {} },
+    filters: { term: { productLineName: [line], ...(setName ? { setName: [setName] } : {}) }, range: {}, match: {} },
     listingSearch: {
       context: { cart: {} },
       filters: { term: { sellerStatus: 'Live', channelId: 0 }, range: { quantity: { gte: 1 } }, exclude: { channelExclusion: 0 } },
@@ -164,8 +184,8 @@ async function request(query: string, setName: string | null, from: number, size
   return json.results?.[0];
 }
 
-async function searchPage(query: string, setName: string | null, from: number): Promise<{ total: number; products: TcgplayerProduct[] }> {
-  const page = await request(query, setName, from, PAGE);
+async function searchPage(query: string, setName: string | null, from: number, line?: TcgplayerLine): Promise<{ total: number; products: TcgplayerProduct[] }> {
+  const page = await request(query, setName, from, PAGE, line);
   return {
     total: typeof page?.totalResults === 'number' ? page.totalResults : 0,
     products: (page?.results ?? []).map(productFrom).filter((item): item is TcgplayerProduct => item !== null),
@@ -174,8 +194,8 @@ async function searchPage(query: string, setName: string | null, from: number): 
 
 /** Все карты сета TCGplayer: 1–4 страницы по 50, кэш на 30 дней (сеты до BW не меняются). */
 export function tcgplayerSet(setName: string): Promise<TcgplayerProduct[]> {
-  // «set2»: в кэше прежней версии у товаров нет атак (по ним сверяются старые сеты TCGdex)
-  return cached(`tcgplayer:set2:${setName}`, 30 * DAY, async () => {
+  // «set3»: в кэше прежних версий у товаров нет атак и ID сета (по нему берутся цены)
+  return cached(`tcgplayer:set3:${setName}`, 30 * DAY, async () => {
     const products: TcgplayerProduct[] = [];
     for (let from = 0; from < 600; from += PAGE) {
       const page = await searchPage('', setName, from);
@@ -202,15 +222,32 @@ export function setUrlByCode(sets: ReadonlyArray<{ url: string; name: string }>,
 }
 
 /**
+ * Сеты TCGplayer, в которых может лежать карта с этим кодом, когда точного кода у них нет: половины
+ * сетов BW и XY («BW1a» → «BW1: Black Collection» и «BW1: White Collection», «XY8b» → «XY8-Bb», «XY8-Br»),
+ * корейские коды («bw1w», «sm3n», «sm5plus»). Какая половина верная, решает имя карты.
+ */
+export function setUrlsLike(sets: ReadonlyArray<{ url: string; name: string }>, code: string): string[] {
+  const plain = code.trim().replace(/plus$/i, '+').toUpperCase();
+  const codeOf = (name: string) => (name.includes(': ') ? name.slice(0, name.indexOf(': ')).toUpperCase() : '');
+  const exact = sets.filter((set) => codeOf(set.name) === plain);
+  if (exact.length > 0) return exact.map((set) => set.url);
+  const base = /^(BW|XY|DP|PT|L|SM|S|SV|CP)\d+/.exec(plain)?.[0];
+  if (!base) return [];
+  // XY1 у TCGplayer — «XY-Bx» и «XY-By»
+  const stem = base === 'XY1' ? 'XY' : base;
+  return sets.filter((set) => codeOf(set.name) === base || codeOf(set.name).startsWith(`${stem}-B`)).map((set) => set.url);
+}
+
+/**
  * Все товары с этим английским именем во всём японском каталоге: до 4 страниц по 50, кэш на неделю.
  * Нужен сканеру (src/lib/catalog.ts, tcgplayerCandidates): у Flygon товаров больше сотни, и промо
  * ADV-P 033 на первой странице нет.
  */
-export function tcgplayerSearchAll(query: string): Promise<TcgplayerProduct[]> {
-  return cached(`tcgplayer:findall2:${query.toLowerCase()}`, 7 * DAY, async () => {
+export function tcgplayerSearchAll(query: string, line: TcgplayerLine = 'pokemon-japan'): Promise<TcgplayerProduct[]> {
+  return cached(`tcgplayer:findall3:${line === 'pokemon' ? 'en:' : ''}${query.toLowerCase()}`, 7 * DAY, async () => {
     const products: TcgplayerProduct[] = [];
     for (let from = 0; from < 4 * PAGE; from += PAGE) {
-      const page = await searchPage(query, null, from);
+      const page = await searchPage(query, null, from, line);
       products.push(...page.products);
       if (from + PAGE >= page.total || page.products.length === 0) break;
     }
@@ -220,7 +257,7 @@ export function tcgplayerSearchAll(query: string): Promise<TcgplayerProduct[]> {
 
 /** Поиск по английскому имени во всём японском каталоге: первая страница, кэш на неделю. */
 export function tcgplayerSearch(query: string): Promise<TcgplayerProduct[]> {
-  return cached(`tcgplayer:find:${query.toLowerCase()}`, 7 * DAY, async () => (await searchPage(query, null, 0)).products);
+  return cached(`tcgplayer:find2:${query.toLowerCase()}`, 7 * DAY, async () => (await searchPage(query, null, 0)).products);
 }
 
 /**
@@ -234,6 +271,33 @@ export function tcgplayerHasImage(productId: number): Promise<boolean> {
     const response = await fetch(tcgplayerImage(productId, 'low'));
     return response.ok;
   });
+}
+
+type RawDetails = RawProduct & { skus?: Array<{ variant?: unknown }> };
+
+/** Карточка товара по ID: тот же внутренний адрес сайта, что и поиск. */
+function rawDetails(productId: number): Promise<RawDetails> {
+  return cached(`tcgplayer:details:${productId}`, 7 * DAY, async () => {
+    const response = await fetch(`https://mp-search-api.tcgplayer.com/v2/product/${productId}/details`);
+    if (!response.ok) throw new Error(`TCGplayer ответил ${response.status}`);
+    const { skus, productId: id, productName, setName, sealed, setId, marketPrice, lowestPrice, rarityName, customAttributes } =
+      (await response.json()) as RawDetails;
+    return { skus: skus?.map(({ variant }) => ({ variant })), productId: id, productName, setName, sealed, setId, marketPrice, lowestPrice, rarityName, customAttributes };
+  });
+}
+
+/** Товар по ID, если поиск его не отдавал. */
+export async function tcgplayerDetails(productId: number): Promise<TcgplayerProduct | null> {
+  return productFrom(await rawDetails(productId));
+}
+
+/**
+ * Печати товара: «1st Edition Holofoil», «Unlimited Holofoil». По ним видно, бывает ли у карты первое
+ * издание (у промо — нет).
+ */
+export async function tcgplayerPrintings(productId: number): Promise<string[]> {
+  const { skus } = await rawDetails(productId);
+  return [...new Set((skus ?? []).flatMap((sku) => (typeof sku.variant === 'string' ? [sku.variant] : [])))];
 }
 
 /** Имя товара без хвоста с номером и пометок в скобках: «Vibrava - 010/019» → «Vibrava», «Flygon ex (Delta Species)» → «Flygon ex». */
@@ -277,7 +341,7 @@ export type ProductWanted = {
   trustNumbers?: boolean;
 };
 
-function nameAgrees(product: TcgplayerProduct, names: readonly string[]): boolean {
+export function nameAgrees(product: TcgplayerProduct, names: readonly string[]): boolean {
   const base = productBaseName(product.name);
   return names.some((name) => nameHasSpecies(product.name, name) || namesMatch(base, name) >= 0.8);
 }

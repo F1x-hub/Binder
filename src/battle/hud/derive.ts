@@ -8,6 +8,7 @@
  */
 import type { BattleAttack, BattleCard, EnergyType, InstanceId, PlayerId } from '../contract';
 import type { Board } from '../scene/board';
+import { hpBonusOf } from '../engine/effects/passive';
 
 export type CardBook = ReadonlyMap<string, BattleCard>;
 
@@ -22,12 +23,23 @@ export interface Hp {
   max: number;
 }
 
-/** Остаток и полный HP покемона; null — HP неизвестен (нет данных карты). */
+/**
+ * Остаток и полный HP покемона; null — HP неизвестен (нет данных карты).
+ * Полный HP — у верхней стадии плюс прибавка инструментов (если стадион их не выключил),
+ * как считает движок; остаток — полный минус накопленный урон.
+ */
 export function hpOf(board: Board, book: CardBook, id: InstanceId | null | undefined): Hp | null {
   const card = cardOf(board, book, id);
   if (!id || !card?.hp) return null;
-  const left = board.hpLeft[id] ?? card.hp;
-  return { left: Math.max(0, left), max: card.hp };
+  const tools = (board.attached[id] ?? [])
+    .filter((sub) => {
+      const z = board.cards[sub]?.zone;
+      return z?.kind === 'attached' && z.as === 'tool';
+    })
+    .map((sub) => cardOf(board, book, sub))
+    .filter((c): c is BattleCard => !!c);
+  const max = card.hp + hpBonusOf(card, tools, cardOf(board, book, board.stadium));
+  return { left: Math.max(0, max - (board.damage[id] ?? 0)), max };
 }
 
 /** Энергия, прицепленная к покемону, по типам (что каждая карта даёт). */

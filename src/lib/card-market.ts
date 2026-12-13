@@ -1,3 +1,4 @@
+import { FIRST, UNLIMITED, detailedVariant, pickPrintingName, versionKey } from '@/lib/card-version';
 import type { Firestore } from 'firebase/firestore';
 import { catalog } from '@/lib/catalog';
 import { japaneseMarketId } from '@/lib/jp-prices';
@@ -54,15 +55,15 @@ function money(value: unknown): number | null {
 }
 
 /** Печать карты среди печатей JustTCG: голо, реверс или обычная; единственная подходит любой. */
-export function pickPrinting(names: string[], printing: Printing): string | null {
-  const unique = [...new Set(names)];
-  const fits = (name: string) =>
-    printing === 'reverse'
-      ? /reverse/i.test(name)
-      : printing === 'holo'
-        ? /holo|foil/i.test(name) && !/reverse/i.test(name)
-        : /^normal$/i.test(name);
-  return unique.find(fits) ?? (unique.length === 1 ? unique[0]! : null);
+export function pickPrinting(names: string[], printing: Printing, version: string | null = null): string | null {
+  // У узоров и штампов свой товар: печать у него одна
+  if (special(version)) return pickPrintingName(names, printing, null) ?? names[0] ?? null;
+  return pickPrintingName(names, printing, version);
+}
+
+/** Узор или штамп: у такой версии свой товар TCGplayer, не тот, что у карты. */
+function special(version: string | null | undefined): boolean {
+  return Boolean(version) && version !== FIRST && version !== UNLIMITED;
 }
 
 /** Цена в Северной Америке: единственный регион, где у JustTCG сейчас есть данные. */
@@ -81,10 +82,10 @@ const isNearMint = (variant: VariantV2) => /^(near mint|nm)$/i.test(variant.cond
 const COMPANIES = ['PSA', 'BGS', 'CGC', 'SGC', 'BCCG', 'BVG'];
 
 /** Разбор ответа /v2/cards для карты этой печати. */
-export function marketFromCard(card: CardV2, printing: Printing): CardMarket {
+export function marketFromCard(card: CardV2, printing: Printing, version: string | null = null): CardMarket {
   const variants = card.variants ?? [];
   const raw = variants.filter((variant) => variant.type !== 'graded' && isNearMint(variant));
-  const rawPrinting = pickPrinting(raw.map(printingName), printing);
+  const rawPrinting = pickPrinting(raw.map(printingName), printing, version);
   const nearMint = raw.find((variant) => printingName(variant) === rawPrinting) ?? null;
   const market = nearMint ? marketOf(nearMint) : null;
 
@@ -98,7 +99,7 @@ export function marketFromCard(card: CardV2, printing: Printing): CardMarket {
   const change = market?.periods?.['30d']?.change_pct;
 
   const slabs = variants.filter((variant) => variant.type === 'graded' && variant.grading);
-  const slabPrinting = pickPrinting(slabs.map(printingName), printing);
+  const slabPrinting = pickPrinting(slabs.map(printingName), printing, version);
   const graded = slabs
     .filter((variant) => printingName(variant) === slabPrinting)
     .flatMap((variant): GradedPrice[] => {
@@ -160,11 +161,17 @@ export type MarketResult = {
 async function lookupFor(db: Firestore, view: CardView): Promise<CardLookup | null | 'not-found'> {
   if (view.approximate) return null;
   if (view.catalog === 'en' && view.cardId) {
-    const id = tcgplayerProductId(await catalog.card(view.cardId, 'en'));
+    const detail = await catalog.card(view.cardId, 'en');
+    // У узора или штампа свой товар TCGplayer; у 1-го издания и Unlimited товар бывает общий
+    const own = view.version ? detailedVariant(detail, { variant: view.variant ?? 'normal', version: view.version }) : null;
+    const ownId = own?.thirdParty?.tcgplayer;
+    if (special(view.version) && !ownId) return 'not-found';
+    const id = ownId ? String(ownId) : tcgplayerProductId(detail);
     return id ? { tcgplayerId: id } : 'not-found';
   }
   // Японские карты: ID в JustTCG появляется, когда их цену находит loadJapanesePrices
-  const [ref] = japaneseRefs([view]);
+  // Узоры японских карт — отдельные карты JustTCG, их ID Binder не знает
+  const [ref] = special(view.version) ? [] : japaneseRefs([view]);
   if (ref) {
     const id = await japaneseMarketId(db, ref);
     return id ? { cardId: id } : 'not-found';
@@ -187,7 +194,7 @@ export async function loadCardMarket(db: Firestore, view: CardView, today = utcD
   if (lookup === 'offline') return empty('offline');
   if (lookup === 'not-found') return empty('not-found');
 
-  const cacheKey = `market:${'tcgplayerId' in lookup ? `tp:${lookup.tcgplayerId}` : `jt:${lookup.cardId}`}:${view.variant ?? 'normal'}`;
+  const cacheKey = `market:${'tcgplayerId' in lookup ? `tp:${lookup.tcgplayerId}` : `jt:${lookup.cardId}`}:${versionKey(view.variant, view.version)}`;
   const cached = await cacheGet<Cached>(cacheKey, Number.POSITIVE_INFINITY).catch(() => null);
   if (cached?.day === today) return { market: cached.market, day: cached.day, problem: cached.market ? null : 'not-found', until: null };
 
@@ -195,7 +202,7 @@ export async function loadCardMarket(db: Firestore, view: CardView, today = utcD
   if (keys.length === 0) return empty('no-key', cached);
   try {
     const card = await fetchCardMarket(keys, lookup);
-    const market = card ? marketFromCard(card, view.variant ?? 'normal') : null;
+    const market = card ? marketFromCard(card, view.variant ?? 'normal', view.version ?? null) : null;
     void cachePut<Cached>(cacheKey, { day: today, market });
     return { market, day: today, problem: market ? null : 'not-found', until: null };
   } catch (error) {

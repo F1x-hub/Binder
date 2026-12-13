@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOOK_FLOOR, LOOK_LEAD, LOOK_LIKELY, likenessOf, lookVerdict, photoLooks, rankByLook, type Look } from '@/lib/card-look';
+import {
+  FIRST,
+  UNLIMITED,
+  mayHaveEdition,
+  versionOptions,
+  type CardVersion,
+  type PrintContext,
+} from '@/lib/card-version';
 import { catalog, findByStats, findCandidates } from '@/lib/catalog';
 import {
   NO_NUMBER,
@@ -12,14 +20,25 @@ import {
   type Variant,
 } from '@/lib/collection';
 import { binderDb } from '@/lib/db';
-import { loadDeepseekKey, mergePasses, recognizeCards, recognizeErrorMessage, rereadCards } from '@/lib/deepseek';
+import {
+  loadDeepseekKey,
+  mergePasses,
+  readEdition,
+  recognizeCards,
+  recognizeErrorMessage,
+  rereadCards,
+  type EditionMark,
+} from '@/lib/deepseek';
 import { albumDocId } from '@/lib/languages';
 import { byScore, decide, otherCard, statsAgree, type Candidate, type Decision, type DetectedCard, type EnergyType } from '@/lib/matching';
-import { PhotoError, cropCard, preparePhoto, readingCrops } from '@/lib/photo';
+import { PhotoError, cropCard, editionCrops, fitBoxes, preparePhoto, readingCrops } from '@/lib/photo';
 import { loadJapanesePrices, type JapaneseRef } from '@/lib/jp-prices';
-import { activeClubKeys } from '@/lib/club-keys';
-import { loadPrices, priceKey, type CardPrice } from '@/lib/prices';
+import { candidateArt } from '@/lib/card-art';
+import { toUsdRate } from '@/lib/fx';
+import { findPrice, inDollars, withFound, type PriceCard } from '@/lib/price-finder';
+import { loadPrices, loadVersionPrices, needsVersionPrice, priceKey, type CardPrice } from '@/lib/prices';
 import type { CardDetail } from '@/lib/tcgdex';
+import { tcgplayerPrintings } from '@/lib/tcgplayer';
 import { cropPhoto, queuePhotos } from '@/lib/my-photos';
 import { saveThumb } from '@/lib/thumbnails';
 import { mergePrice } from '@/lib/useCardViews';
@@ -47,6 +66,8 @@ export type ScanItem = {
   /** Подробности из справочника по ID карты: редкость и варианты печати */
   details: Record<string, CardDetail>;
   price: CardPrice | null;
+  /** Цена ещё ищется */
+  pricing?: boolean;
   /** Вырезка карты из фото (WebP): обложка, если у карты нет скана в базе */
   thumb: string | null;
   /** Своё фото карты 720 px: уходит в Google Drive участника, если он хранит фото там */
@@ -65,7 +86,15 @@ export type ScanItem = {
   bestLook: string | null;
   /** Карта выбрана сама по сходству с фото, а не по прочитанному: её можно сменить */
   byLook: boolean;
+  /** Метка «1 EDITION» на фото; reading — ещё ищем, null — не искали (у карты её не бывает) */
+  edition?: EditionMark | 'reading' | null;
+  /** Печати товара TCGplayer, если карта оттуда */
+  printings?: string[] | null;
+  /** Печать и версия карты: по метке на фото или выбранная человеком; null — как решит variantFor */
+  print?: (CardVersion & { by: 'photo' | 'user' }) | null;
 };
+
+const samePrint = (a: CardVersion, b: CardVersion) => a.variant === b.variant && a.version === b.version;
 
 let counter = 0;
 const nextId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -76,6 +105,54 @@ export function variantFor(detected: Pick<DetectedCard, 'holo'>, detail: Pick<Ca
   if (detected.holo === true) return variants?.holo || !variants?.reverse ? 'holo' : 'reverse';
   if (variants && variants.normal === false && variants.holo) return 'holo';
   return 'normal';
+}
+
+/** Откуда карта, чтобы решить, бывает ли у неё первое издание (src/lib/card-version.ts). */
+export function printContextOf(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'printings'>): PrintContext {
+  const { detected, pick } = item;
+  const lang = detected.language;
+  const promo = /-P$/i.test(detected.total ?? '');
+  if (!pick) return { lang, catalog: null, setId: detected.setCode, promo };
+  if (pick.source === 'tcgdex') {
+    return { lang, catalog: pick.lang, setId: pick.setId, category: item.details[pick.cardId]?.category ?? null };
+  }
+  // У товаров TCGplayer без кода — старые колоды, с кодом — промо
+  if (pick.source === 'tcgplayer') return { lang, catalog: null, setId: null, promo: Boolean(pick.setCode), printings: item.printings };
+  return { lang, catalog: null, setId: pick.setId, promo };
+}
+
+/** Карта сканера для поиска цены (src/lib/price-finder.ts): выбранная печать или то, что напечатано. */
+export function scanPriceCard(item: Pick<ScanItem, 'detected' | 'pick'>, print: CardVersion): PriceCard {
+  const { detected, pick } = item;
+  const art = pick ? candidateArt({ ...pick, approximate: false }) : null;
+  const base: PriceCard = art
+    ? // У товара TCGplayer имя английское, а магазинам нужно напечатанное; язык карты — как напечатан
+      { ...art, lang: pick!.approximate ? 'en' : detected.language, name: pick!.source === 'tcgplayer' ? detected.name : art.name, englishName: art.englishName ?? detected.englishName }
+    : { lang: detected.language, catalog: null, set: detected.setCode, number: detected.number ?? '', total: detected.total, name: detected.name, englishName: detected.englishName };
+  return {
+    ...base,
+    ...(pick?.source === 'tcgplayer' ? { productId: Number(pick.cardId.replace(/^tp:/, '')), set: pick.setCode, total: pick.setCode ?? (pick.printedTotal ? String(pick.printedTotal).padStart(3, '0') : null) } : {}),
+    variant: print.variant,
+    ...(print.version ? { version: print.version } : {}),
+  };
+}
+
+/** Из каких версий выбирать у этой карты. */
+export function scanVersions(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'printings'>): CardVersion[] {
+  return versionOptions(item.pick ? item.details[item.pick.cardId] : undefined, printContextOf(item));
+}
+
+/** Печать и версия, с которыми карта ляжет в альбом. */
+export function scanPrint(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'printings' | 'print' | 'edition'>): CardVersion & { by: 'photo' | 'user' | null } {
+  if (item.print?.by === 'user') return item.print;
+  const guess = variantFor(item.detected, item.pick ? item.details[item.pick.cardId] : undefined);
+  const options = scanVersions(item);
+  const version = item.edition === 'first' ? FIRST : item.edition === 'none' ? UNLIMITED : null;
+  const wanted = version ? options.filter((option) => option.version === version) : [];
+  if (wanted.length > 0) return { ...(wanted.find((option) => option.variant === guess) ?? wanted[0]!), by: 'photo' };
+  // Других версий у карты нет, а в базе она бывает только такой
+  if (options.length === 1) return { ...options[0]!, by: null };
+  return { variant: guess, version: null, by: null };
 }
 
 const clip = (value: string | null, max: number) => (value ? value.slice(0, max) : null);
@@ -95,7 +172,23 @@ export function printedOf(detected: DetectedCard): PrintedCard {
  * Запись в альбом для готовой карты и обложка, которую надо сохранить в этом браузере:
  * только если у карты нет скана в базе.
  */
-export function toNewCard(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'thumb'>): { card: NewCard; thumb: string | null } {
+export function toNewCard(
+  item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'thumb' | 'printings' | 'print' | 'edition'>,
+): { card: NewCard; thumb: string | null } {
+  const { card, thumb } = baseCard(item);
+  const print = scanPrint(item);
+  return {
+    card: {
+      ...card,
+      variant: print.by ? print.variant : card.variant,
+      ...(print.version ? { version: print.version } : {}),
+      ...(print.by === 'user' ? { exact: true } : {}),
+    },
+    thumb,
+  };
+}
+
+function baseCard(item: Pick<ScanItem, 'detected' | 'pick' | 'details' | 'thumb'>): { card: NewCard; thumb: string | null } {
   const lang = item.detected.language;
   const { pick } = item;
   if (pick?.source === 'tcgplayer') {
@@ -145,18 +238,21 @@ export function photoOnly(item: Pick<ScanItem, 'pick'>): boolean {
 }
 
 /**
- * Второй проход для фото с несколькими картами (страница биндера): каждая карта вырезается
- * по рамке первого прохода из исходного файла, увеличивается до ~1000 px и читается заново.
+ * Второй проход для фото с несколькими картами (страница биндера): рамки первого прохода подгоняются
+ * к краям карт, и каждая карта вырезается по своей рамке из исходного файла, увеличивается до ~1000 px и читается заново.
  * На общем фото у карты слишком мало пикселей: мелкий номер и код сета не читаются, имена
  * соседних карт путаются. Прочитанное с вырезки заменяет первый проход, рамка остаётся;
  * рубашка выбрасывается; где второй проход не удался, остаётся первый.
  */
 export async function readEachCard(key: string, file: Blob, detected: DetectedCard[], log?: PhotoLog): Promise<DetectedCard[]> {
   if (detected.length < 2) return detected;
-  const crops = await readingCrops(file, detected.map((card) => card.box));
-  if (crops.every((crop) => crop === null)) return detected;
+  // Рамки модели стоят выше карт нижних рядов: без подгонки у них срезались номер и метка издания
+  const boxes = await fitBoxes(file, detected.map((card) => card.box));
+  const fitted = detected.map((card, index) => ({ ...card, box: boxes[index] ?? null }));
+  const crops = await readingCrops(file, boxes);
+  if (crops.every((crop) => crop === null)) return fitted;
   const rereads = await rereadCards(key, crops, (batch) => log?.secondPass.push(batch));
-  return mergePasses(detected, rereads);
+  return mergePasses(fitted, rereads);
 }
 
 /**
@@ -360,24 +456,26 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Есть ли в клубе ключи JustTCG: без них у японских карт нет цены в долларах, и сканер об этом скажет */
-  const [hasPriceKey, setHasPriceKey] = useState(false);
   const working = useRef(false);
   /** Сырые ответы модели по фото — для «Скопировать отчёт скана»; живут, пока открыт сканер */
   const logs = useRef<Record<string, PhotoLog>>({});
   /** Карты на сейчас: сравнение с фото кончается позже и проверяет, что карту ещё не выбрали */
   const itemsNow = useRef(items);
   itemsNow.current = items;
+  const photosNow = useRef(photos);
+  photosNow.current = photos;
+  /** Поиски метки первого издания по картам: «Добавить» ждёт те, что ещё идут */
+  const editions = useRef(new Map<string, Promise<void>>());
 
   useEffect(() => {
     void loadDeepseekKey().then(setKey);
-    void activeClubKeys(binderDb())
-      .then((keys) => setHasPriceKey(keys.length > 0))
-      .catch(() => undefined);
   }, []);
 
   const updateItem = useCallback((id: string, patch: (item: ScanItem) => Partial<ScanItem>) => {
-    setItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch(item) } : item)));
+    const apply = (list: ScanItem[]) => list.map((item) => (item.id === id ? { ...item, ...patch(item) } : item));
+    // Сразу и в itemsNow: поиск метки и «Добавить» читают карту, не дожидаясь перерисовки
+    itemsNow.current = apply(itemsNow.current);
+    setItems(apply);
   }, []);
 
   const updatePhoto = useCallback((id: string, patch: Partial<Photo>) => {
@@ -389,8 +487,8 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
    * карт (из TCGdex и из Limitless) — ещё доллары JustTCG. У похожей карты цены нет:
    * она была бы чужой.
    */
-  const enrich = useCallback(
-    async (itemId: string, candidate: Candidate, detected: DetectedCard) => {
+  const loadPrice = useCallback(
+    async (itemId: string, candidate: Candidate, detected: DetectedCard, print: CardVersion) => {
       const fromTcgdex = candidate.source === 'tcgdex';
       const japanese: JapaneseRef = {
         key: 'pick',
@@ -398,26 +496,96 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
         number: candidate.localId,
         total: candidate.printedTotal ? String(candidate.printedTotal) : detected.total,
         englishName: candidate.englishName ?? detected.englishName,
-        printing: detected.holo ? 'holo' : 'normal',
+        printing: print.variant,
+        version: print.version,
         verifyName: false,
       };
-      const [detail, prices, dollars] = await Promise.all([
-        fromTcgdex ? catalog.card(candidate.cardId, candidate.lang).catch(() => null) : null,
+      const own = { docId: 'pick', cardId: candidate.cardId, catalog: candidate.lang, ...print };
+      const special = fromTcgdex && !candidate.approximate && needsVersionPrice(own);
+      const [prices, versions, dollars] = await Promise.all([
         fromTcgdex && !candidate.approximate
           ? loadPrices(binderDb(), [{ cardId: candidate.cardId, setId: candidate.setId, lang: candidate.lang }]).catch(
               () => new Map<string, CardPrice>(),
             )
           : new Map<string, CardPrice>(),
+        special ? loadVersionPrices([own]) : new Map<string, CardPrice>(),
         candidate.lang === 'ja' && !candidate.approximate && candidate.source !== 'tcgplayer'
           ? loadJapanesePrices(binderDb(), [japanese]).catch(() => new Map<string, number>())
           : new Map<string, number>(),
       ]);
-      updateItem(itemId, (item) => ({
-        details: detail ? { ...item.details, [candidate.cardId]: detail } : item.details,
-        price: mergePrice(prices.get(priceKey(candidate.lang, candidate.cardId)) ?? null, dollars.get('pick') ?? null),
-      }));
+      // Цена 1-го издания или узора — своя; если её нет, общая цена карты была бы чужой
+      const shared = special && print.version && print.version !== UNLIMITED ? null : (prices.get(priceKey(candidate.lang, candidate.cardId)) ?? null);
+      const known = mergePrice(versions.get('pick') ?? shared, dollars.get('pick') ?? null);
+      // Пока грузилась цена, могли выбрать другую карту или версию
+      const show = (price: CardPrice | null, pricing: boolean) =>
+        updateItem(itemId, (item) => (item.pick?.cardId === candidate.cardId && samePrint(scanPrint(item), print) ? { price, pricing } : {}));
+      const rate = known?.u == null && known?.e != null ? await toUsdRate('EUR').catch(() => null) : null;
+      show(inDollars(known, rate), known?.u == null);
+      if (known?.u != null) return;
+      const found = await findPrice(scanPriceCard({ detected, pick: candidate }, print)).catch(() => null);
+      show(withFound(known, found, candidate.approximate, rate), false);
     },
     [updateItem],
+  );
+
+  /**
+   * Метка «1 EDITION» на фото: один запрос на карту, и только если у неё бывает первое издание.
+   * Ответ остаётся у карты, даже если потом выбрали другую печать.
+   */
+  const findEdition = useCallback(
+    (itemId: string): Promise<void> => {
+      const running = editions.current.get(itemId);
+      if (running) return running;
+      const item = itemsNow.current.find((entry) => entry.id === itemId);
+      const file = item && photosNow.current.find((photo) => photo.id === item.photoId)?.file;
+      if (!item || !file || !key || !mayHaveEdition(printContextOf(item))) return Promise.resolve();
+      const { language, box } = item.detected;
+      const style = language === 'ja' || language === 'ko' ? 'asian' : 'western';
+      updateItem(itemId, () => ({ edition: 'reading' }));
+      const task = (async () => {
+        let mark: EditionMark = 'unclear';
+        const crops = await editionCrops(file, box, style);
+        if (crops) {
+          const log = logs.current[item.photoId];
+          mark = await readEdition(key, crops, style, (raw) => log && (log.editions ??= []).push({ card: item.detected.name, raw })).catch(
+            () => 'unclear' as const,
+          );
+        }
+        updateItem(itemId, () => ({ edition: mark }));
+      })();
+      editions.current.set(itemId, task);
+      return task;
+    },
+    [key, updateItem],
+  );
+
+  /**
+   * Что нужно знать о выбранной карте: карточка TCGdex (редкость, версии), метка издания на фото и
+   * цена именно этой версии.
+   */
+  const enrich = useCallback(
+    async (itemId: string, candidate: Candidate | null, detected: DetectedCard) => {
+      if (candidate) {
+        const [detail, printings] = await Promise.all([
+          candidate.source === 'tcgdex' ? catalog.card(candidate.cardId, candidate.lang).catch(() => null) : null,
+          candidate.source === 'tcgplayer' ? tcgplayerPrintings(Number(candidate.cardId.replace(/^tp:/, ''))).catch(() => null) : null,
+        ]);
+        updateItem(itemId, (item) => ({
+          details: detail ? { ...item.details, [candidate.cardId]: detail } : item.details,
+          printings,
+        }));
+      }
+      await findEdition(itemId);
+      const item = itemsNow.current.find((entry) => entry.id === itemId);
+      if (candidate && item?.pick?.cardId === candidate.cardId) await loadPrice(itemId, candidate, detected, scanPrint(item));
+      // Карты нет в базах: цена ищется по напечатанному
+      if (!candidate && item && !item.pick && item.status === 'ready') {
+        updateItem(itemId, () => ({ pricing: true }));
+        const found = await findPrice(scanPriceCard(item, scanPrint(item))).catch(() => null);
+        updateItem(itemId, (now) => (now.pick ? {} : { price: withFound(null, found), pricing: false }));
+      }
+    },
+    [updateItem, findEdition, loadPrice],
   );
 
   /** Редкость вариантов на выбор, чтобы их было проще различить. */
@@ -540,20 +708,33 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
       pick: candidate,
       manual: true,
       byLook: false,
+      print: null,
       price: null,
     }));
     if (item) void enrich(itemId, candidate, item.detected);
   };
 
   /** Добавить карту как напечатана: в базе её нет или ни один вариант не подошёл. */
-  const addAsPrinted = (itemId: string) =>
+  const addAsPrinted = (itemId: string) => {
     updateItem(itemId, () => ({
       status: 'ready',
       pick: null,
       manual: true,
       byLook: false,
+      print: null,
       price: null,
     }));
+    const item = itemsNow.current.find((entry) => entry.id === itemId);
+    if (item) void enrich(itemId, null, item.detected);
+  };
+
+  /** Печать и версия карты, выбранные человеком: цена перечитывается для этой версии. */
+  const setPrint = (itemId: string, print: CardVersion) => {
+    updateItem(itemId, () => ({ print: { ...print, by: 'user' }, price: null }));
+    const item = itemsNow.current.find((entry) => entry.id === itemId);
+    if (item?.pick) void loadPrice(itemId, item.pick, item.detected, print);
+    else if (item) void enrich(itemId, null, item.detected);
+  };
 
   /** «Другая печать»: снова выбор из тех же вариантов (у карты, выбранной по фото или вручную). */
   const reopen = (itemId: string) =>
@@ -564,6 +745,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
             pick: null,
             manual: false,
             byLook: false,
+            print: null,
             price: null,
           }
         : {},
@@ -591,6 +773,9 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
     setAdding(true);
     setError(null);
     try {
+      // Издание ещё ищется на фото: без него карта легла бы не в ту запись
+      await Promise.all([...editions.current.values()]);
+      const ready = itemsNow.current.filter((item) => item.status === 'ready');
       const entries = ready.map(toNewCard);
       await addToCollection(
         binderDb(),
@@ -625,6 +810,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
 
   const reset = () => {
     logs.current = {};
+    editions.current.clear();
     setItems([]);
     setPhotos([]);
     setAdded(null);
@@ -634,7 +820,6 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
   return {
     key,
     setKey,
-    hasPriceKey,
     photos,
     /** Все карты по порядку распознавания, с пропущенными: вкладка показывает их списком */
     items,
@@ -653,6 +838,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
     retry,
     skip,
     setKeepPhoto,
+    setPrint,
     addAll,
     reset,
     report,

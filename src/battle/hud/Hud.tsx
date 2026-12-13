@@ -27,6 +27,7 @@ import {
 } from './derive';
 import { IconChevron, IconClose, IconFlag, IconGear, IconLog } from './Icons';
 import { PlayControls, type PlayHudProps } from './PlayControls';
+import { AbilityBadges, ActiveGrip, DragLayer, useBattleInput, type BattleInput } from './DragLayer';
 import styles from './Hud.module.css';
 
 export interface Popup {
@@ -85,11 +86,17 @@ export function Hud(p: HudProps) {
   // Во вступлении и в концовке камера летит: подписи на столе и рука прячутся.
   const shown = p.introDone && !p.gameOver;
   const [logOpen, setLogOpen] = useState(false);
-  const [selected, setSelected] = useState<InstanceId | null>(null);
   const handPlayer = p.play?.handPlayer ?? me;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const input = useBattleInput({ play: shown ? p.play : undefined, anchors: p.anchors, rootRef, reducedMotion: p.reducedMotion });
+  const pl = p.play;
+  const plActor = pl?.actor ?? null;
+  // Ручка активного и значки способностей: ход человека, сцена свободна, запроса нет
+  const tableInput =
+    shown && !!pl && !!plActor && !!p.anchors && pl.state.phase === 'play' && !pl.busy && !pl.state.afterAttack && pl.state.prompt === null;
 
   return (
-    <div className={styles.root} data-intro={shown ? 'done' : 'running'}>
+    <div ref={rootRef} className={styles.root} data-intro={shown ? 'done' : 'running'} data-input={input.state.mode}>
       {!p.introDone && <IntroTitle opponent={p.names[opp]} />}
 
       <TopBar {...p} opp={opp} myTurn={myTurn} logOpen={logOpen} onLog={() => setLogOpen(!logOpen)} />
@@ -113,6 +120,22 @@ export function Hud(p: HudProps) {
         </>
       )}
 
+      {shown && pl && <DragLayer input={input} play={pl} anchors={p.anchors} reducedMotion={p.reducedMotion} onZoom={(d) => p.onZoom(d)} />}
+
+      {tableInput && pl && plActor && p.anchors && input.state.mode === 'idle' && <AbilityBadges play={pl} anchors={p.anchors} />}
+      {tableInput && pl && plActor && p.anchors && pl.state.players[plActor].active && (
+        <ActiveGrip
+          input={input}
+          anchors={p.anchors}
+          actor={plActor}
+          label={`${pl.state.cards[pl.state.players[plActor].active!.top]?.card.name ?? 'Активный'}: тяните к цели — атака или отступление`}
+          onZoom={() => {
+            const d = pl.state.cards[pl.state.players[plActor].active!.top]?.card.docId;
+            if (d) p.onZoom(d);
+          }}
+        />
+      )}
+
       {shown && (
         <Hand
           board={start}
@@ -120,20 +143,14 @@ export function Hud(p: HudProps) {
           book={book}
           me={handPlayer}
           label={handPlayer !== me ? `Рука: ${p.names[handPlayer]}` : undefined}
-          selected={p.play ? selected : null}
-          onPick={
-            p.play
-              ? (id) => setSelected((cur) => (cur === id ? null : id))
-              : (_id, docId) => {
-                  if (docId) p.onZoom(docId);
-                }
-          }
+          input={pl ? input : undefined}
+          onPick={(_id, docId) => {
+            if (docId) p.onZoom(docId);
+          }}
         />
       )}
 
-      {shown && p.play && (
-        <PlayControls {...p.play} anchors={p.anchors} selected={selected} onSelect={setSelected} onZoom={(d) => p.onZoom(d)} />
-      )}
+      {shown && pl && <PlayControls {...pl} anchors={p.anchors} inputActive={input.state.mode !== 'idle'} onHold={input.hold} />}
 
       {p.popups.map((pop) => (
         <div
@@ -155,7 +172,7 @@ export function Hud(p: HudProps) {
         </div>
       )}
 
-      {p.introDone && <LogPanel lines={start.log} open={logOpen} onToggle={() => setLogOpen(!logOpen)} />}
+      {p.introDone && <LogPanel lines={start.log.map((l) => withNames(l, p.names))} open={logOpen} onToggle={() => setLogOpen(!logOpen)} />}
 
       {p.gameOver && (
         <div className={styles.gameOver} role="dialog" aria-label="Конец партии">
@@ -183,7 +200,7 @@ export function Hud(p: HudProps) {
       {p.zoom && <CardZoom docId={p.zoom} book={book} onClose={() => p.onZoom(null)} />}
 
       <div className={styles.srOnly} role="status" aria-live="polite">
-        {start.log[start.log.length - 1] ?? ''}
+        {withNames(start.log[start.log.length - 1] ?? '', p.names)}
       </div>
     </div>
   );
@@ -575,13 +592,20 @@ function AttackMenu({
 
 /* ───────────── Рука ───────────── */
 
+/** Сдвиг соседей наведённой карты: ближние расходятся сильнее. */
+function pushOf(j: number, hover: number | null): number {
+  if (hover === null || j === hover) return 0;
+  const d = j - hover;
+  return Math.sign(d) * (24 / Math.abs(d));
+}
+
 function Hand({
   board,
   settled,
   book,
   me,
   label,
-  selected,
+  input,
   onPick,
 }: {
   board: Board;
@@ -589,35 +613,76 @@ function Hand({
   book: CardBook;
   me: PlayerId;
   label?: string;
-  selected: InstanceId | null;
+  /** Ввод настоящей партии; без него (демо) клик открывает карту крупно. */
+  input?: BattleInput;
   onPick(id: InstanceId, docId: string | undefined): void;
 }) {
   const ids = visibleHand(board, settled, me);
-  const n = ids.length;
+  const [hover, setHover] = useState<InstanceId | null>(null);
+  const s = input?.state;
+  const held = input?.held ?? null;
+  const pos = s && (s.mode === 'drag' || s.mode === 'hold') ? s.pos : null;
+  // Карта, которую тащат, уходит из веера, и он смыкается; возвращаемая занимает место невидимой
+  const gone = held && s && (s.mode === 'drag' || s.mode === 'pick' || (s.mode === 'hold' && pos)) ? held : null;
+  const lifted = held && s && (s.mode === 'pressed' || (s.mode === 'hold' && !pos)) ? held : null;
+  const layout = ids.filter((id) => id !== gone);
+  const n = layout.length;
+  const busyInput = !!s && s.mode !== 'idle' && s.mode !== 'pressed';
+  const hoverIndex = !busyInput && hover ? layout.indexOf(hover) : -1;
+  const focusIndex = lifted ? layout.indexOf(lifted) : hoverIndex;
   return (
-    <div className={styles.hand} style={{ '--n': n } as CSSProperties} aria-label={`${label ?? 'Рука'}: ${n} карт`} role="list">
+    <div
+      className={styles.hand}
+      style={{ '--n': n } as CSSProperties}
+      aria-label={`${label ?? 'Рука'}: ${ids.length} карт`}
+      role="list"
+      data-busy={busyInput || undefined}
+    >
       {label && <div className={styles.handLabel}>{label}</div>}
       {ids.map((id, i) => {
-        const off = i - (n - 1) / 2;
+        const j = layout.indexOf(id);
+        const off = (j < 0 ? i : j) - (n - 1) / 2;
         const docId = board.cards[id]?.docId;
         const card = docId ? book.get(docId) : undefined;
+        const playable = input?.playable.has(id) ?? false;
+        const push = pushOf(j, focusIndex >= 0 ? focusIndex : null);
         return (
           <button
             key={id}
             type="button"
             role="listitem"
+            data-hand-card=""
             className={styles.handCard}
-            data-selected={selected === id || undefined}
-            aria-pressed={selected !== null ? selected === id : undefined}
+            data-playable={playable || undefined}
+            data-lifted={lifted === id || undefined}
+            data-gone={gone === id || input?.returning?.card === id || undefined}
+            aria-pressed={held ? held === id : undefined}
+            aria-description={input ? (playable ? 'Можно сыграть: перетащите на стол или нажмите и выберите место' : undefined) : undefined}
             style={
               {
                 '--off': off,
+                '--push': `${push}px`,
                 '--rot': `${off * 3.5}deg`,
                 '--lift': `${off * off}px`,
                 zIndex: i,
               } as CSSProperties
             }
-            onClick={() => onPick(id, docId)}
+            onPointerEnter={() => setHover(id)}
+            onPointerLeave={() => setHover((cur) => (cur === id ? null : cur))}
+            onPointerDown={(e) => {
+              if (input?.enabled) input.onCardDown(id, e);
+            }}
+            onClick={(e) => {
+              if (!input) return onPick(id, docId);
+              // Мышь и касание ведёт автомат (pointer events); здесь — клавиатура и «не твой ход»
+              if (!input.enabled) return onPick(id, docId);
+              if (e.detail === 0) input.onCardKey(id);
+            }}
+            onContextMenu={(e) => {
+              if (!input || input.state.mode !== 'idle') return;
+              e.preventDefault();
+              onPick(id, docId);
+            }}
             aria-label={card ? card.name : 'Скрытая карта'}
           >
             <HandFace id={id} docId={docId} book={book} />
@@ -643,6 +708,11 @@ function HandFace({ docId, book }: { id: InstanceId; docId?: string; book: CardB
 }
 
 /* ───────────── Журнал ───────────── */
+
+/** Журнал движка общий для обоих игроков и называет их p1/p2; здесь — имена, как в шапке. */
+function withNames(text: string, names: Record<PlayerId, string>): string {
+  return text.replace(/p([12])/g, (_, n: string) => names[`p${n}` as PlayerId]);
+}
 
 function LogPanel({ lines, open, onToggle }: { lines: string[]; open: boolean; onToggle(): void }) {
   const listRef = useRef<HTMLOListElement>(null);

@@ -11,6 +11,7 @@ import {
 } from '@/lib/card-facts';
 import { cardArt, viewArt } from '@/lib/card-art';
 import { loadCardMarket, type GradedPrice, type MarketResult } from '@/lib/card-market';
+import { parseVersionKey, versionChoices, versionKey, versionLabel, versionOptions } from '@/lib/card-version';
 import { catalog } from '@/lib/catalog';
 import {
   CONDITIONS,
@@ -20,6 +21,7 @@ import {
   friendsWithCard,
   removeOne,
   setCondition,
+  setVersion,
   type Condition,
   type Owner,
 } from '@/lib/collection';
@@ -40,8 +42,10 @@ import {
   type ChartPeriod,
   type PricePoint,
 } from '@/lib/price-history';
-import { utcDay } from '@/lib/prices';
+import { salesHistory } from '@/lib/price-finder';
+import { isMarketPrice, utcDay } from '@/lib/prices';
 import { prefersPhoto, setPhotoChoice } from '@/lib/my-photos';
+import type { CardDetail } from '@/lib/tcgdex';
 import { removeThumb } from '@/lib/thumbnails';
 import { useCardViews, type CardView } from '@/lib/useCardViews';
 import { Avatar } from '@/ui/Avatar';
@@ -51,6 +55,7 @@ import { cx } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { BackIcon, MinusIcon, PlusIcon, ScanIcon } from '@/ui/Icons';
 import { Select } from '@/ui/Select';
+import { SetName } from '@/ui/SetName';
 import { TiltCard } from '@/ui/TiltCard';
 import { useCardArt } from '@/ui/useCardArt';
 import { AddToDeck } from './AddToDeck';
@@ -126,9 +131,7 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
     holo,
   };
   const facts = text.facts;
-  const meta = [view.setName, numberLabel(view), facts?.illustrator ? `иллюстрация: ${facts.illustrator}` : null]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = [numberLabel(view), facts?.illustrator ? `иллюстрация: ${facts.illustrator}` : null].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -138,7 +141,7 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
           Альбом
         </Link>
         <span className={styles.muted}>
-          {view.setName} / {view.localId}
+          <SetName of={view} show="primary" /> / {view.localId}
         </span>
       </div>
 
@@ -160,7 +163,7 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
               </button>
             </div>
           )}
-          <CollectionPanel view={view} uid={uid} />
+          <CollectionPanel view={view} uid={uid} detail={text.detail} />
           <AddToDeck view={view} uid={uid} />
         </div>
 
@@ -176,6 +179,7 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
               {facts?.rarity && <span className={styles.tag}>{rarityLabel(facts.rarity)}</span>}
               {view.variant === 'holo' && <span className={styles.tag}>Голо</span>}
               {view.variant === 'reverse' && <span className={styles.tag}>Реверс</span>}
+              {view.version && <span className={styles.tag}>{sentence(versionLabel(view.version)!)}</span>}
               <span className={styles.tag}>{LANGUAGE_LABELS[view.lang].card}</span>
             </div>
             <h1 className={styles.name} lang={names.secondary ? undefined : htmlLang(view.lang)}>
@@ -186,7 +190,9 @@ export function CardDetails({ view, uid }: { view: CardView; uid: string }) {
                 {names.secondary}
               </p>
             )}
-            <p className={styles.meta}>{meta}</p>
+            <p className={styles.meta}>
+              <SetName of={view} /> · {meta}
+            </p>
           </div>
 
           <PricePanel view={view} />
@@ -222,13 +228,23 @@ function CubeIcon() {
 }
 
 /** Счётчик копий и состояние карты: меняет только хозяин альбома. */
-function CollectionPanel({ view, uid }: { view: CardView; uid: string }) {
+function CollectionPanel({ view, uid, detail }: { view: CardView; uid: string; detail: CardDetail | null }) {
   const [, navigate] = useLocation();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [grading, setGrading] = useState(false);
   const conditionId = useId();
+  const versionId = useId();
+  // Что бывает у карты, знает TCGdex; у старых японских карт издания возможны по эпохе сета
+  const versions = versionOptions(detail, {
+    lang: view.lang,
+    catalog: view.catalog,
+    setId: view.printed ? view.printed.setCode : view.setId,
+    promo: /-P$/i.test(view.printed?.total ?? ''),
+    category: detail?.category ?? null,
+  });
+  const choices = versionChoices(versions, { variant: view.variant ?? 'normal', version: view.version ?? null });
 
   useEffect(() => {
     if (!confirming) return;
@@ -288,6 +304,22 @@ function CollectionPanel({ view, uid }: { view: CardView; uid: string }) {
           </button>
         </div>
       </div>
+      {choices.length > 1 && (
+        <>
+          <div className={styles.divider} />
+          <div className={cx(styles.collectionRow, styles.versionRow)}>
+            <label htmlFor={versionId}>Версия</label>
+            <Select
+              id={versionId}
+              variant="inline"
+              value={versionKey(view.variant, view.version)}
+              options={choices}
+              disabled={busy}
+              onChange={(key) => void run(() => setVersion(binderDb(), uid, view.docId, parseVersionKey(key)))}
+            />
+          </div>
+        </>
+      )}
       <div className={styles.divider} />
       <div className={styles.collectionRow}>
         <label htmlFor={conditionId}>Состояние</label>
@@ -320,6 +352,8 @@ function CollectionPanel({ view, uid }: { view: CardView; uid: string }) {
   );
 }
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 const CONDITION_OPTIONS = CONDITIONS.map((condition) => ({ value: condition, label: CONDITION_LABELS[condition] }));
 
 function EnergyDot({ energy }: { energy: Energy }) {
@@ -327,10 +361,10 @@ function EnergyDot({ energy }: { energy: Energy }) {
 }
 
 /** Текст карты: оригинал из TCGdex или Limitless и английский перевод японских карт из Limitless. */
-type CardText = { facts: CardFacts | null; original: CardFacts | null; translation: CardFacts | null; serie: string | null; loading: boolean };
+type CardText = { facts: CardFacts | null; original: CardFacts | null; translation: CardFacts | null; serie: string | null; loading: boolean; detail: CardDetail | null };
 
 function useCardText(view: CardView): CardText & { mode: 'translation' | 'original'; setMode: (mode: 'translation' | 'original') => void } {
-  const [state, setState] = useState<Omit<CardText, 'facts'>>({ original: null, translation: null, serie: null, loading: true });
+  const [state, setState] = useState<Omit<CardText, 'facts'>>({ original: null, translation: null, serie: null, loading: true, detail: null });
   const [mode, setMode] = useState<'translation' | 'original'>('translation');
   // Карта вне TCGdex берёт текст из Limitless, только когда её имя там сверено
   const limitlessSet = view.catalog === 'ja' ? view.setId : view.printed && view.limitless ? view.limitless.set : null;
@@ -341,11 +375,13 @@ function useCardText(view: CardView): CardText & { mode: 'translation' | 'origin
     void (async () => {
       let original: CardFacts | null = null;
       let serie: string | null = null;
+      let known: CardDetail | null = null;
       if (view.cardId && view.catalog) {
         const [detail, set] = await Promise.all([
           catalog.card(view.cardId, view.catalog).catch(() => null),
           catalog.set(view.setId, view.catalog).catch(() => null),
         ]);
+        known = detail;
         if (detail) original = factsFromTcgdex(detail);
         serie = set?.serie?.name ?? null;
       }
@@ -357,7 +393,7 @@ function useCardText(view: CardView): CardText & { mode: 'translation' | 'origin
           if (text.english) translation = factsFromLimitless(text.english);
         }
       }
-      if (active) setState({ original, translation, serie, loading: false });
+      if (active) setState({ original, translation, serie, loading: false, detail: known });
     })();
     return () => {
       active = false;
@@ -398,7 +434,13 @@ function PricePanel({ view }: { view: CardView }) {
 
   const marketHistory = market?.market?.history ?? [];
   const fromMarket = marketHistory.length >= 2;
-  const history = fromMarket ? marketHistory : clubHistory;
+  const sales = useSalesHistory(view);
+  // Цена найдена у TCGplayer: история его продаж точнее нескольких точек клуба
+  const fromSales = !fromMarket && sales.length >= 2;
+  // В истории клуба у карт с ценой из евро лежат евро: график — в долларах по тому же курсу
+  const scale = view.price?.from && view.price.u && view.price.e ? view.price.u / view.price.e : null;
+  const club = scale ? (clubHistory?.map((point) => ({ ...point, usd: point.usd ?? (point.eur === null ? null : point.eur * scale) })) ?? null) : clubHistory;
+  const history = fromMarket ? marketHistory : fromSales ? sales : club;
   const chart = history ? buildChart(history, period) : null;
   const monthChart = history ? buildChart(history, '1М') : null;
   const monthChange = market?.market?.change30 ?? monthChart?.change ?? null;
@@ -407,32 +449,30 @@ function PricePanel({ view }: { view: CardView }) {
   const currency = price?.u != null ? 'usd' : 'eur';
   const total = each === null ? null : Math.round(each * view.count * 100) / 100;
   const money = (value: number, kind: 'usd' | 'eur') => formatCardPrice(kind === 'usd' ? { u: value, e: null } : { u: null, e: value });
-  const unpricedReason = view.approximate
-    ? 'это похожая карта, а не твоя'
-    : view.printed && !view.catalog && view.lang !== 'ja'
-      ? 'карты нет в базе цен'
-      : 'цены пока нет';
+  const unpricedReason = view.pricing ? 'ищем цену…' : 'цены не нашлось ни в одном источнике';
 
   return (
     <>
       <div className={styles.prices}>
         <div className={styles.priceCell}>
-          <span className={styles.priceLabel}>Без грейда, Near Mint</span>
+          <span className={styles.priceLabel}>{isMarketPrice(price) ? 'Без грейда, Near Mint' : 'Без грейда, ориентир'}</span>
           <span className={styles.priceValue}>{price ? formatCardPrice(price) : '—'}</span>
           <span
             className={cx(
               styles.priceChange,
-              monthChange == null ? styles.neutral : monthChange < 0 && styles.down,
+              monthChange == null || !isMarketPrice(price) ? styles.neutral : monthChange < 0 && styles.down,
             )}
           >
             {price
-              ? monthChange != null
+              ? !isMarketPrice(price)
+                ? price.from?.note
+                : monthChange != null
                 ? `${percent(monthChange)} за месяц`
-                : 'изменение появится через несколько дней'
+                : price.from?.note ?? 'изменение появится через несколько дней'
               : unpricedReason}
           </span>
         </div>
-        {price?.u != null && price.e != null && (
+        {price?.u != null && price.e != null && !price.from?.rate && (
           <div className={styles.priceCell}>
             <span className={styles.priceLabel}>Cardmarket, тренд</span>
             <span className={styles.priceValue}>{formatCardPrice({ u: null, e: price.e })}</span>
@@ -498,8 +538,12 @@ function PricePanel({ view }: { view: CardView }) {
         <p className={styles.source}>
           {fromMarket
             ? 'История за год — TCGplayer через JustTCG, без грейда, Near Mint.'
-            : view.lang === 'ja'
-              ? 'Доллары — TCGplayer через JustTCG, евро — Cardmarket через TCGdex.'
+            : fromSales
+              ? 'История за год — продажи TCGplayer, без грейда.'
+              : price?.from
+                ? `Цена: ${price.from.note}.`
+                : view.lang === 'ja'
+              ? 'TCGplayer через JustTCG, Cardmarket через TCGdex (евро пересчитаны в доллары).'
               : view.catalog === 'zh-cn'
                 ? 'Доллары — Cardmarket, а если его нет, последняя продажа на eBay, через PikaQian.'
                 : view.catalog === 'ko'
@@ -597,6 +641,25 @@ function ChartPlot({ chart, period, money }: { chart: Chart; period: ChartPeriod
   );
 }
 
+/** История продаж TCGplayer, если цена карты найдена там (src/lib/price-finder.ts). */
+function useSalesHistory(view: CardView): PricePoint[] {
+  const [points, setPoints] = useState<PricePoint[]>([]);
+  const productId = view.price?.from?.productId ?? null;
+  useEffect(() => {
+    let active = true;
+    setPoints([]);
+    if (productId !== null) {
+      void salesHistory(productId, { variant: view.variant, version: view.version })
+        .catch(() => [])
+        .then((list) => active && setPoints(list));
+    }
+    return () => {
+      active = false;
+    };
+  }, [productId, view.variant, view.version]);
+  return points;
+}
+
 /** Рынок карты из JustTCG: null — ещё загружается. */
 function useCardMarket(view: CardView): MarketResult | null {
   const [market, setMarket] = useState<MarketResult | null>(null);
@@ -611,7 +674,7 @@ function useCardMarket(view: CardView): MarketResult | null {
       active = false;
     };
     // У японских карт ID в JustTCG появляется вместе с их ценой: тогда пробуем ещё раз
-  }, [view.docId, view.price?.u]);
+  }, [view.docId, view.variant, view.version, view.price?.u]);
 
   return market;
 }
@@ -755,8 +818,14 @@ function FactsPanel({ view, text }: { view: CardView; text: ReturnType<typeof us
       rows.push(['Турниры', `стандарт: ${facts.legal.standard ? 'да' : 'нет'}, расширенный: ${facts.legal.expanded ? 'да' : 'нет'}`]);
     }
   }
-  const set = [view.setName, text.serie, view.releaseDate ? releaseFormat.format(new Date(view.releaseDate)) : null].filter(Boolean).join(', ');
-  rows.push(['Сет', set || '—']);
+  const release = [text.serie, view.releaseDate ? releaseFormat.format(new Date(view.releaseDate)) : null].filter(Boolean).join(', ');
+  rows.push([
+    'Сет',
+    <span key="set">
+      <SetName of={view} />
+      {release && `, ${release}`}
+    </span>,
+  ]);
   rows.push(['Номер', numberLabel(view)]);
   rows.push(['Язык', LANGUAGE_LABELS[view.lang].card]);
 

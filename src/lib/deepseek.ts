@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { languageFromScript, normalizeLanguage, type CardLanguage } from '@/lib/languages';
+import type { EditionStyle } from '@/lib/photo';
 import { namesMatch, normalizeEnergyType, type Box, type CardAttack, type DetectedCard } from '@/lib/matching';
 
 /**
@@ -352,6 +353,61 @@ export async function rereadCards(
     }),
   );
   return result;
+}
+
+/** Метка первого издания на фото: есть, точно нет, не разглядеть. */
+export type EditionMark = 'first' | 'none' | 'unclear';
+
+const EDITION_PROMPTS: Record<EditionStyle, { system: string; labels: [string, string] }> = {
+  asian: {
+    labels: ['Image 1, bottom-left:', 'Image 2, bottom-right:'],
+    system: `You look at the two bottom corners of one Pokémon Trading Card Game card, cut out of a photo: image 1 is the bottom-left corner, enlarged and with stronger contrast, image 2 is the bottom-right part. Below or beside the card you may see the plastic pocket of a binder, a finger or a neighbouring card: ignore those.
+Decide whether the card has the 1st Edition print mark. On Asian cards it is the bold numeral 1 standing on the tiny word EDITION between two thin bars. On a photo it often looks like a small dark "1" or upside-down "T" on a short dark line.
+Where it can be:
+- in the very bottom-left corner of the card face, to the left of the tiny illustration code and the © line (cards of 2003–2016);
+- at the bottom right, above or beside the collector number and the set symbol (cards of 2001–2002).
+These are NOT the mark: the "1" in "1進化", collector numbers such as 011/019, years, weakness, resistance and retreat symbols, regulation letters, set codes such as "sv7a", rarity symbols, set symbols at the bottom right, and round shop logos such as 7-Eleven.
+Answer "first" only if you see the numeral 1 itself. Answer "none" if you clearly see the place and the mark is not there. Answer "unclear" if the corner is cut off, too blurred or covered by glare.
+Reply with JSON only: {"left":"what is printed in the bottom-left corner of the card","right":"what is printed at the bottom right","mark":"first|none|unclear"}`,
+  },
+  western: {
+    labels: ['Image 1, left side below the artwork:', 'Image 2, bottom-left corner:'],
+    system: `You look at two parts of one Pokémon Trading Card Game card, cut out of a photo: image 1 is the left side just below the artwork, image 2 is the bottom-left corner. You may also see the plastic pocket of a binder, a finger or a neighbouring card: ignore those.
+Decide whether the card has the 1st Edition stamp of 1999–2002: a small round black stamp with a white numeral 1 and the word EDITION curved over it. On Pokémon cards it is at the left edge just below the artwork, beside the line with the Pokémon's species, length and weight; on Trainer and Energy cards it is in the bottom-left corner.
+These are NOT the stamp: evolution pictures, stage badges, energy symbols, set symbols, level and numbers.
+Answer "first" only if you see the stamp itself. Answer "none" if you clearly see the place and there is no stamp. Answer "unclear" if the place is cut off, too blurred or covered by glare.
+Reply with JSON only: {"left":"what is printed at the left edge just below the artwork","right":"what is printed in the bottom-left corner","mark":"first|none|unclear"}`,
+  },
+};
+
+/** Ответ модели о метке; всё непонятное — «не разглядеть», а не «нет». */
+export function parseEdition(content: string): EditionMark {
+  try {
+    const mark = (JSON.parse(content) as { mark?: unknown } | null)?.mark;
+    return mark === 'first' || mark === 'none' ? mark : 'unclear';
+  } catch {
+    return 'unclear';
+  }
+}
+
+/**
+ * Метка первого издания — отдельный запрос по двум вырезкам (editionCrops в src/lib/photo.ts), и только у
+ * карт, у которых первое издание бывает (mayHaveEdition): на современных картах модель принимала за
+ * «1» знак регуляции. Общая подсказка чтения карты от этого не меняется.
+ */
+export async function readEdition(key: string, crops: readonly [string, string], style: EditionStyle, onRaw?: (content: string) => void): Promise<EditionMark> {
+  const { system, labels } = EDITION_PROMPTS[style];
+  const content = await askVision(
+    key,
+    system,
+    crops.flatMap((crop, index): VisionPart[] => [
+      { type: 'text', text: labels[index]! },
+      { type: 'image_url', image_url: { url: crop, detail: 'high' } },
+    ]),
+    200,
+  );
+  onRaw?.(content);
+  return parseEdition(content);
 }
 
 /** Карты на одном фото. imageDataUrl — JPEG в base64 (src/lib/photo.ts). */

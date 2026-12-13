@@ -113,10 +113,20 @@ export function albumDocId(cardId: string, lang: CardLanguage): string {
   return lang === 'en' ? cardId : `${cardId}_${lang}`;
 }
 
+/**
+ * ID документа без хвоста версии: «PCG5-065_ja__first» → «PCG5-065_ja». Хвост есть, только если
+ * в альбоме лежат две версии одной карты (1-е издание и Unlimited): первая занимает обычный ID.
+ */
+export function baseDocId(docId: string): string {
+  const at = docId.indexOf('__');
+  return at > 0 ? docId.slice(0, at) : docId;
+}
+
 /** ID карты в каталоге по ID документа альбома. */
 export function catalogIdOf(docId: string, lang: CardLanguage): string {
   const suffix = `_${lang}`;
-  return lang !== 'en' && docId.endsWith(suffix) ? docId.slice(0, -suffix.length) : docId;
+  const base = baseDocId(docId);
+  return lang !== 'en' && base.endsWith(suffix) ? base.slice(0, -suffix.length) : base;
 }
 
 /**

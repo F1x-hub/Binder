@@ -42,6 +42,25 @@ describe('стоимость атак', () => {
   });
 });
 
+describe('HP после эволюции', () => {
+  it('остаток считается от HP новой стадии, удар его только уменьшает', () => {
+    const book = new Map([
+      ['low', { docId: 'low', name: 'Charmander', category: 'Pokemon', source: 'manual', hp: 70, stage: 'Basic' }],
+      ['mid', { docId: 'mid', name: 'Charmeleon', category: 'Pokemon', source: 'manual', hp: 100, stage: 'Stage1', evolvesFrom: 'Charmander' }],
+    ] as const);
+    const hand = { kind: 'hand', player: 'p1' } as const;
+    let board = applyEvents(emptyBoard(), [
+      { t: 'move', card: { id: 'c', docId: 'low', zone: hand }, from: hand, to: { kind: 'active', player: 'p1' }, reveal: true },
+      { t: 'damage', target: 'c', amount: 30, weakness: false, resistance: false, hpLeft: 40 },
+    ]);
+    expect(hpOf(board, book, 'c')).toEqual({ left: 40, max: 70 });
+    board = applyEvents(board, [{ t: 'evolve', from: 'c', to: { id: 'z', docId: 'mid', zone: hand } }]);
+    expect(hpOf(board, book, 'z')).toEqual({ left: 70, max: 100 });
+    board = applyEvents(board, [{ t: 'damage', target: 'z', amount: 20, weakness: false, resistance: false, hpLeft: 50 }]);
+    expect(hpOf(board, book, 'z')).toEqual({ left: 50, max: 100 });
+  });
+});
+
 describe('подписи по демо-партии', () => {
   const steps = DEMO_STEPS.flatMap((s) => (s.kind === 'events' ? s.events : []));
   const board = applyEvents(emptyBoard(), [...INTRO_EVENTS, ...steps]);

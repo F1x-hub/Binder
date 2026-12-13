@@ -119,6 +119,7 @@
 }
 
 .price {
+  flex-shrink: 0;
   font-size: 18px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -394,6 +395,20 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Печать и версия: подпись, список и что видно на фото */
+.print {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+/* Текст списка — по левому краю карточки, как у строк выше */
+.print select.version {
+  max-width: 100%;
+  margin-inline-start: -14px;
 }
 
 /* «Другая печать» — ссылка у левого края текста, не кнопка во всю ширину */

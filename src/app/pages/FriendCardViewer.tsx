@@ -7,6 +7,7 @@ import { displayNames } from '@/lib/names';
 import type { CardView } from '@/lib/useCardViews';
 import { Card3D } from '@/ui/Card3D';
 import { CardViewer, type ViewMode } from '@/ui/CardViewer';
+import { SetName } from '@/ui/SetName';
 import { TiltCard } from '@/ui/TiltCard';
 import { numberLabel } from './ProfileParts';
 import styles from './FriendCardViewer.module.css';
@@ -65,7 +66,9 @@ export function FriendCardViewer({ view, owner, mine, onClose }: Props) {
                 {names.secondary}
               </p>
             )}
-            <p className={styles.muted}>{[view.setName, LANGUAGE_LABELS[view.lang].card, formatCardPrice(view.price)].join(' · ')}</p>
+            <p className={styles.muted}>
+              <SetName of={view} /> · {[LANGUAGE_LABELS[view.lang].card, formatCardPrice(view.price)].join(' · ')}
+            </p>
             <p className={styles.muted}>
               Альбом: {owner}
               {view.count > 1 ? `, копий: ${view.count}` : ''}

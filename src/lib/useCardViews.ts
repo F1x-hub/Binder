@@ -1,3 +1,4 @@
+import { UNLIMITED } from '@/lib/card-version';
 import { useEffect, useRef, useState } from 'react';
 import { findTwCard } from '@/lib/asia-tw';
 import { catalog } from '@/lib/catalog';
@@ -8,7 +9,10 @@ import { catalogFor, type TcgdexLanguage } from '@/lib/languages';
 import { loadJapanesePrices, type JapaneseRef } from '@/lib/jp-prices';
 import { englishNameOf, findJapaneseCard, tcgdexJaLimitless, type LimitlessRef } from '@/lib/limitless';
 import { nameVerdict } from '@/lib/matching';
-import { loadPrices, mapLimit, priceKey, type CardPrice } from '@/lib/prices';
+import { toUsdRate } from '@/lib/fx';
+import { findPrice, inDollars, priceCardOfView, withFound } from '@/lib/price-finder';
+import { loadPrices, loadVersionPrices, mapLimit, needsVersionPrice, priceKey, type CardPrice } from '@/lib/prices';
+import { liveSetName, needsLiveSetName } from '@/lib/set-names-live';
 import type { SetDetail } from '@/lib/tcgdex';
 import { loadThumbs } from '@/lib/thumbnails';
 
@@ -21,10 +25,15 @@ export type CardView = OwnedCard & {
   image?: string;
   /** Обложка из фото этого браузера: показывается, если у карты нет скана в базе */
   thumb: string | null;
+  /** Имя сета в каталоге, на его языке; показывать — через setNames (src/lib/set-names.ts) */
   setName: string;
+  /** Английское имя нового сета из сети, если в таблице имён его ещё нет */
+  setEnglish?: string | null;
   printedTotal: number | null;
   releaseDate: string | null;
   price: CardPrice | null;
+  /** Цена ещё ищется у TCGplayer и магазинов (src/lib/price-finder.ts) */
+  pricing?: boolean;
   /** Не та же карта, а похожая из английской базы: язык карты не определён */
   approximate: boolean;
   /** Где взять скан в Limitless TCG, если в TCGdex его нет */
@@ -112,6 +121,7 @@ export function japaneseRefs(views: CardView[]): JapaneseRef[] {
           englishName: null,
           resolveEnglishName: () => findJapaneseCard(view.setId, view.localId).then((card) => card?.englishName ?? null),
           printing,
+          ...(view.version ? { version: view.version } : {}),
           verifyName: false,
         },
       ];
@@ -126,6 +136,7 @@ export function japaneseRefs(views: CardView[]): JapaneseRef[] {
           total: printed.total,
           englishName: printed.englishName,
           printing,
+          ...(view.version ? { version: view.version } : {}),
           verifyName: true,
         },
       ];
@@ -152,7 +163,7 @@ export type CardViewsState = {
 };
 
 /** Поля, которые приходят вторым шагом: при смене состава альбома они остаются у прежних карт. */
-type Late = Pick<CardView, 'price' | 'englishName' | 'limitless' | 'image'>;
+type Late = Pick<CardView, 'price' | 'englishName' | 'limitless' | 'image' | 'setEnglish'>;
 
 /**
  * Скан тайваньской карты с официального сайта Pokémon Asia: у карты тайваньского каталога
@@ -174,8 +185,8 @@ function twScanFor(view: CardView): Promise<string | null> | null {
 /**
  * Имена и картинки берутся из сетов TCGdex (один запрос на сет, с кэшем), цены — из общего
  * кэша клуба, обложки карт без скана — из этого браузера. Сначала карты показываются без цен,
- * потом с ценами и сверенными сканами Limitless. У похожих карт и карт вне базы цены нет:
- * она была бы чужой. prices: false — без цен (поиску в шапке они не нужны, а второй
+ * потом с ценами и сверенными сканами Limitless, последними — цены карт, которых нет у TCGdex и JustTCG
+ * (src/lib/price-finder.ts): у них сказано, откуда цена. prices: false — без цен (поиску в шапке они не нужны, а второй
  * одновременный запрос цен удвоил бы чтения и записи общего кэша).
  */
 export function useCardViews(cards: OwnedCard[], ready: boolean, options: { prices?: boolean } = {}): CardView[] | null {
@@ -187,7 +198,7 @@ export function useCardViewsState(cards: OwnedCard[], ready: boolean, { prices: 
   const [state, setState] = useState<CardViewsState>({ views: null, pricesLoading: false });
   const late = useRef(new Map<string, Late>());
   const key = cards
-    .map((card) => `${card.docId}:${card.count}`)
+    .map((card) => `${card.docId}:${card.count}:${card.variant ?? ''}:${card.version ?? ''}`)
     .sort()
     .join('|');
 
@@ -227,11 +238,13 @@ export function useCardViewsState(cards: OwnedCard[], ready: boolean, { prices: 
           !view.englishName,
       );
       const taiwanese = fresh.filter((view) => !known.get(view.docId)?.image && twScanFor(view) !== null);
+      // Новые сеты, которых нет в таблице английских имён: имя из сети, один список на все
+      const newSets = fresh.filter(needsLiveSetName);
       const needsPrices = priced.length > 0 || japanese.length > 0;
       const waiting = [...priced, ...japanese.map((ref) => ({ docId: ref.key }))].some((view) => !known.has(view.docId));
       if (active) setState({ views: base, pricesLoading: needsPrices && waiting });
-      if (!needsPrices && custom.length === 0 && unnamed.length === 0 && taiwanese.length === 0) return;
-      const [prices, covers, dollars, english, scans] = await Promise.all([
+      if (!withPrices && !needsPrices && custom.length === 0 && unnamed.length === 0 && taiwanese.length === 0 && newSets.length === 0) return;
+      const [prices, covers, dollars, english, scans, versions, setTitles, rate] = await Promise.all([
         priced.length > 0
           ? loadPrices(
               binderDb(),
@@ -251,23 +264,64 @@ export function useCardViewsState(cards: OwnedCard[], ready: boolean, { prices: 
         mapLimit(taiwanese, 3, async (view) => [view.docId, await (twScanFor(view) ?? Promise.resolve(null)).catch(() => null)] as const).then(
           (entries) => new Map(entries),
         ),
+        // Цена 1-го издания, узора или реверса — своя, а не общая цена карты
+        loadVersionPrices(priced.filter(needsVersionPrice)).catch(() => new Map<string, CardPrice>()),
+        Promise.all(newSets.map(async (view) => [view.docId, await liveSetName(view).catch(() => null)] as const)).then(
+          (entries) => new Map(entries),
+        ),
+        withPrices ? toUsdRate('EUR').catch(() => null) : null,
       ]);
       if (!active) return;
+      /** Цены до пересчёта евро: по ним решается, искать ли доллары дальше */
+      const listed = new Map<string, CardPrice | null>();
       const done = fresh.map((view) => {
-        const tcgdex =
+        const shared =
           view.cardId && view.catalog && !view.approximate ? (prices.get(priceKey(view.catalog, view.cardId)) ?? null) : null;
+        // Своей цены нет: у реверса и Unlimited видна общая, у 1-го издания и узоров она была бы чужой
+        const tcgdex = versions.get(view.docId) ?? (needsVersionPrice(view) && view.version && view.version !== UNLIMITED ? null : shared);
+        const price = withPrices ? mergePrice(tcgdex, dollars.get(view.docId) ?? null) : null;
+        listed.set(view.docId, price);
         return {
           ...view,
           englishName: view.englishName ?? english.get(view.docId) ?? null,
-          price: withPrices ? mergePrice(tcgdex, dollars.get(view.docId) ?? null) : null,
+          price: inDollars(price, rate),
           limitless: covers.get(view.docId) ?? view.limitless,
           image: view.image ?? scans.get(view.docId) ?? known.get(view.docId)?.image,
+          setEnglish: setTitles.get(view.docId) ?? null,
         };
       });
       for (const view of done) {
-        known.set(view.docId, { price: view.price, englishName: view.englishName, limitless: view.limitless, image: view.image });
+        known.set(view.docId, {
+          price: view.price,
+          englishName: view.englishName,
+          limitless: view.limitless,
+          image: view.image,
+          setEnglish: view.setEnglish,
+        });
       }
-      setState({ views: done, pricesLoading: false });
+      const lacking = withPrices ? new Set(done.filter((view) => listed.get(view.docId)?.u == null).map((view) => view.docId)) : new Set<string>();
+      setState({ views: done.map((view) => (lacking.has(view.docId) ? { ...view, pricing: view.price === null } : view)), pricesLoading: false });
+      if (lacking.size === 0) return;
+      // Третий шаг: карты без долларов ищутся у TCGplayer и магазинов; цены приходят по мере готовности
+      const found = new Map<string, CardPrice | null>();
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const flush = () => {
+        timer = null;
+        if (active) setState((now) => ({ ...now, views: now.views?.map((view) => (found.has(view.docId) ? { ...view, price: found.get(view.docId) ?? null, pricing: false } : view)) ?? null }));
+      };
+      await Promise.all(
+        done
+          .filter((view) => lacking.has(view.docId))
+          .map(async (view) => {
+            const price = withFound(listed.get(view.docId) ?? null, await findPrice(priceCardOfView(view)).catch(() => null), view.approximate, rate);
+            if (!active) return;
+            found.set(view.docId, price);
+            if (price) known.set(view.docId, { ...known.get(view.docId)!, price });
+            timer ??= setTimeout(flush, 400);
+          }),
+      );
+      if (timer) clearTimeout(timer);
+      if (found.size > 0) flush();
     })();
     return () => {
       active = false;
@@ -281,8 +335,8 @@ export function useCardViewsState(cards: OwnedCard[], ready: boolean, { prices: 
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Итоги альбома: копии, сеты и стоимость. value — в долларах по картам с ценой TCGplayer,
- * euro — по картам, у которых есть только цена Cardmarket (так у японских).
+ * Итоги альбома: копии, сеты и стоимость в долларах. euro — по картам, у которых есть только цена
+ * Cardmarket, а курса нет: обычно 0, евро пересчитаны в доллары (inDollars).
  */
 export function collectionTotals(cards: Array<Pick<CardView, 'catalog' | 'setId' | 'lang' | 'count' | 'price'>>) {
   let copies = 0;

@@ -1,21 +1,26 @@
 import { doc, getDoc, writeBatch, type Firestore } from 'firebase/firestore';
 import { cardCacheKey } from '@/lib/catalog';
-import { cacheGet, cachePut } from '@/lib/kv-cache';
+import { versionKey } from '@/lib/card-version';
+import type { Variant } from '@/lib/collection';
+import { cacheGet, cachePut, cached } from '@/lib/kv-cache';
 import type { TcgdexLanguage } from '@/lib/languages';
 import {
+  mapLimit,
   refreshTcgdexPrices,
   serverManaged,
   utcDay,
   priceDocId,
   priceKey,
+  versionPrice,
   type CardPrice,
   type CardRef,
   type StoredPrice,
 } from '@/lib/price-refresh';
+import { tcgdexApi } from '@/lib/tcgdex';
 
 // Чистая часть (форма документов, разбор ответа TCGdex) лежит в price-refresh.ts: её же
 // использует ежедневная задача scripts/refresh-prices.ts. Здесь — то, что делает браузер.
-export { mapLimit, priceDocId, priceFromCard, priceKey, utcDay } from '@/lib/price-refresh';
+export { isMarketPrice, mapLimit, priceDocId, priceFromCard, priceKey, utcDay } from '@/lib/price-refresh';
 export type { CardPrice, CardRef, StoredPrice } from '@/lib/price-refresh';
 
 /**
@@ -92,6 +97,33 @@ async function setPrices(
   // Пока задача сегодня не приходила, цены вчерашние: не запоминаем их как сегодняшние
   if (!byServer || data?.server === today) void cachePut<LocalPrices>(localKey, { day: today, cards });
   return result;
+}
+
+/** Карта, у которой своя цена: первое издание, Unlimited, узор, штамп или реверс. */
+export function needsVersionPrice(card: { version?: string | null; variant?: Variant; catalog: TcgdexLanguage | null }): boolean {
+  // У китайского и корейского каталогов цены не из TCGdex, версий у них нет
+  if (card.catalog !== 'en' && card.catalog !== 'ja') return false;
+  return Boolean(card.version) || card.variant === 'reverse';
+}
+
+/**
+ * Цены версий по ID документа альбома: прямо из карточки TCGdex, раз в день на карту. В общий кэш
+ * клуба они не идут: версии есть у немногих карт, а форма документов prices/… не меняется.
+ * Цены версии нет — нет и ключа в ответе.
+ */
+export async function loadVersionPrices(
+  cards: Array<{ docId: string; cardId: string | null; catalog: TcgdexLanguage | null; variant?: Variant; version?: string | null }>,
+): Promise<Map<string, CardPrice>> {
+  const today = utcDay();
+  const entries = await mapLimit(cards, 4, async (card) => {
+    if (!card.cardId || !card.catalog) return null;
+    const { cardId, catalog } = card;
+    const price = await cached(`vprice:${catalog}:${cardId}:${versionKey(card.variant, card.version)}:${today}`, 36 * 60 * 60 * 1000, async () =>
+      versionPrice(await tcgdexApi.card(cardId, catalog), { variant: card.variant ?? 'normal', version: card.version ?? null }),
+    ).catch(() => null);
+    return price && (price.u !== null || price.e !== null) ? ([card.docId, price] as const) : null;
+  });
+  return new Map(entries.filter((entry) => entry !== null));
 }
 
 /** Цены для набора карт, по сетам параллельно. Ключи ответа — priceKey(каталог, ID карты). */

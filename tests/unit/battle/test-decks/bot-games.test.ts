@@ -96,5 +96,6 @@ describe('бот против бота на тестовых колодах', ()
     }
     expect(results).toHaveLength(seeds.length * 2);
     if (process.env.BOT_REPORT) console.log(results.join(' '), [...seen].sort().join(' '), turns.join(' '));
-  });
+    // Десять полных партий подряд: при полном прогоне параллельно с другими файлами идёт дольше 5 с
+  }, 30_000);
 });

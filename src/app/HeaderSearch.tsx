@@ -35,6 +35,7 @@ import { Avatar } from '@/ui/Avatar';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
 import { AlbumIcon, SearchIcon } from '@/ui/Icons';
+import { SetName } from '@/ui/SetName';
 import styles from './HeaderSearch.module.css';
 
 const PLACEHOLDER = 'Поиск карточек и друзей';
@@ -394,7 +395,7 @@ type OptionProps = {
 
 function CardOption({ card, ...props }: { card: CardView } & OptionProps) {
   const names = namesOf(card);
-  const meta = [card.setName, numberLabel(card), card.lang !== 'en' ? LANGUAGE_LABELS[card.lang].short : null]
+  const meta = [numberLabel(card), card.lang !== 'en' ? LANGUAGE_LABELS[card.lang].short : null]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -406,7 +407,9 @@ function CardOption({ card, ...props }: { card: CardView } & OptionProps) {
         <span className={styles.name} lang={nameLang(card)}>
           {names.primary}
         </span>
-        <span className={styles.meta}>{meta}</span>
+        <span className={styles.meta}>
+          <SetName of={card} /> · {meta}
+        </span>
       </span>
       {card.count > 1 && <span className={styles.count}>×{card.count}</span>}
     </div>

@@ -329,9 +329,16 @@ function ProfileView({
                 </SkeletonArea>
               )}
               {groupBySet(loaded).map((group) => (
-                <section key={group.key} className={styles.panel} aria-label={group.setName}>
+                <section key={group.key} className={styles.panel} aria-label={group.set.primary}>
                   <div className={styles.panelHead}>
-                    <h2 className={styles.setName}>{group.setName}</h2>
+                    <h2 className={styles.setName} lang={group.set.lang}>
+                      {group.set.primary}
+                    </h2>
+                    {group.set.secondary && (
+                      <span className={styles.muted} lang={group.set.secondaryLang}>
+                        {group.set.secondary}
+                      </span>
+                    )}
                     <span className={styles.muted}>{countLabel(group.cards.length, CARD_FORMS)}</span>
                     {group.note && <span className={styles.muted}>{group.note}</span>}
                   </div>

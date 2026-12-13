@@ -6,6 +6,7 @@ import { formatCardPrice, formatUsd } from '@/lib/format';
 import { LANGUAGE_LABELS } from '@/lib/languages';
 import { normalizeNumber } from '@/lib/matching';
 import { displayNames } from '@/lib/names';
+import { setNames, type SetNames } from '@/lib/set-names';
 import type { CardView, collectionTotals } from '@/lib/useCardViews';
 import { CardImage } from '@/ui/CardImage';
 import styles from './ProfileParts.module.css';
@@ -46,7 +47,7 @@ export function byPrice(a: CardView, b: CardView): number {
   return price(b) - price(a);
 }
 
-export type SetGroup = { key: string; setName: string; note: string | null; releaseDate: string | null; cards: CardView[] };
+export type SetGroup = { key: string; set: SetNames; note: string | null; releaseDate: string | null; cards: CardView[] };
 
 function byNumber(a: CardView, b: CardView): number {
   const left = normalizeNumber(a.localId);
@@ -62,7 +63,7 @@ export function groupBySet(views: CardView[]): SetGroup[] {
     const key = setKey(view);
     const group = groups.get(key) ?? {
       key,
-      setName: view.setName,
+      set: setNames(view),
       note: view.catalog ? null : `${LANGUAGE_LABELS[view.lang].card.toLowerCase()}, нет в базе TCGdex`,
       releaseDate: view.releaseDate,
       cards: [],

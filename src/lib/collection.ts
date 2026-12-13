@@ -14,7 +14,8 @@ import {
   type Firestore,
   type Timestamp,
 } from 'firebase/firestore';
-import { catalogFor, catalogIdOf, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
+import { isVersion } from '@/lib/card-version';
+import { baseDocId, catalogFor, catalogIdOf, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
 import { normalizeNumber } from '@/lib/matching';
 
 export type Variant = 'normal' | 'holo' | 'reverse';
@@ -64,6 +65,8 @@ export type OwnedCard = {
   lang: CardLanguage;
   count: number;
   variant?: Variant;
+  /** Издание, узор или штамп (src/lib/card-version.ts); без поля — обычная версия или не указано */
+  version?: string;
   /** Состояние; без поля — Near Mint */
   condition?: Condition;
   printed: PrintedCard | null;
@@ -106,6 +109,7 @@ export function ownedFromDoc(docId: string, data: DocumentData): OwnedCard {
     lang,
     count: typeof data.count === 'number' ? data.count : 1,
     ...(variant ? { variant } : {}),
+    ...(isVersion(data.version) ? { version: data.version } : {}),
     ...(condition ? { condition } : {}),
     printed,
     addedAt: (data.addedAt as Timestamp | undefined) ?? null,
@@ -151,7 +155,45 @@ export function customCard(lang: CardLanguage, printed: PrintedCard): { docId: s
   return { docId: `x-${lang}-${key}`.slice(0, 60), setId: set || 'NOSET' };
 }
 
-export type NewCard = { docId: string; setId: string; lang: CardLanguage; variant?: Variant; printed?: PrintedCard };
+export type NewCard = {
+  docId: string;
+  setId: string;
+  lang: CardLanguage;
+  variant?: Variant;
+  /** Издание, узор или штамп; null и без поля — обычная версия или не указано */
+  version?: string | null;
+  /** Печать и версию выбрал человек: копия другой печати ложится отдельно */
+  exact?: boolean;
+  printed?: PrintedCard;
+};
+
+/** Копия ложится в запись, если версия та же. */
+function sameVersion(item: NewCard, card: { variant?: Variant; version?: string | null }): boolean {
+  if ((card.version ?? null) !== (item.version ?? null)) return false;
+  // Голо и реверс модель на фото путает, поэтому печать разделяет копии, только если её выбрали
+  return !item.exact || (card.variant ?? 'normal') === (item.variant ?? 'normal');
+}
+
+/**
+ * ID документа для новой копии. Обычно это ID карты; но если под ним уже лежит другая версия
+ * (Unlimited, а копия — 1-е издание), копия получает свою запись «PCG5-065_ja__first»: у версий
+ * разные цены, и складывать их в одну запись нельзя. Чья запись, решают поля, а не хвост ID:
+ * версию на странице карточки можно поменять, а ID документа — нет.
+ */
+export function versionedDocId(item: NewCard, taken: Iterable<{ docId: string; variant?: Variant; version?: string | null }>): string {
+  const same = [...taken].filter((card) => baseDocId(card.docId) === item.docId);
+  const known = same.find((card) => sameVersion(item, card));
+  if (known) return known.docId;
+  const used = new Set(same.map((card) => card.docId));
+  if (!used.has(item.docId)) return item.docId;
+  const tail = (item.version ?? item.variant ?? 'normal').replace(/[^a-z0-9-]+/g, '-').slice(0, 20);
+  for (let n = 1; ; n++) {
+    const docId = `${item.docId}__${tail}${n > 1 ? `-${n}` : ''}`;
+    // Предел длины ID в правилах — 60: у самых длинных ID хвоста не будет, копия ляжет к прежней записи
+    if (docId.length > 60) return item.docId;
+    if (!used.has(docId)) return docId;
+  }
+}
 
 /** Добавляет карты одной записью: новые создаются, у известных растёт счётчик. */
 export async function addToCollection(
@@ -162,11 +204,12 @@ export async function addToCollection(
 ): Promise<void> {
   const grouped = new Map<string, NewCard & { copies: number }>();
   for (const item of items) {
-    const previous = grouped.get(item.docId);
-    grouped.set(item.docId, { ...item, copies: (previous?.copies ?? 0) + 1 });
+    const docId = versionedDocId(item, [...owned.values(), ...grouped.values()]);
+    const previous = grouped.get(docId);
+    grouped.set(docId, { ...(previous ?? item), docId, copies: (previous?.copies ?? 0) + 1 });
   }
   const batch = writeBatch(db);
-  for (const { docId, setId, lang, variant, printed, copies } of grouped.values()) {
+  for (const { docId, setId, lang, variant, version, printed, copies } of grouped.values()) {
     const ref = doc(cardsOf(db, uid), docId);
     if (owned.has(docId)) {
       batch.update(ref, { count: increment(copies), updatedAt: serverTimestamp() });
@@ -176,6 +219,7 @@ export async function addToCollection(
         count: copies,
         lang,
         ...(variant ? { variant } : {}),
+        ...(version ? { version } : {}),
         ...(printed ? { printed } : {}),
         addedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -194,6 +238,20 @@ export async function addOne(db: Firestore, uid: string, docId: string): Promise
 export async function setCondition(db: Firestore, uid: string, docId: string, condition: Condition): Promise<void> {
   await updateDoc(doc(cardsOf(db, uid), docId), {
     condition: condition === 'NM' ? deleteField() : condition,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Печать и версия карты: выбирает хозяин на странице карточки; у обычной версии поля нет. */
+export async function setVersion(
+  db: Firestore,
+  uid: string,
+  docId: string,
+  { variant, version }: { variant: Variant; version: string | null },
+): Promise<void> {
+  await updateDoc(doc(cardsOf(db, uid), docId), {
+    variant,
+    version: version ?? deleteField(),
     updatedAt: serverTimestamp(),
   });
 }

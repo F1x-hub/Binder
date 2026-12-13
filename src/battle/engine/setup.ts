@@ -118,7 +118,7 @@ export function createGame(config: GameConfig): CreateResult {
       if (p.hand.some((id) => isBasicPokemon(s.cards[id]!.card))) break;
       p.mulligans += 1;
       g.ev.push({ t: 'setupDeal', player: pl, hand: handViews(g, pl), prizes: [] });
-      log(g, `Муллиган: у игрока ${pl} нет базового покемона, рука показана сопернику.`);
+      log(g, `${pl}: муллиган — нет базового покемона, рука показана сопернику.`);
       g.ev.push({ t: 'reveal', cards: handViews(g, pl) });
       for (const id of [...p.hand]) {
         moveEvent(g, id, { kind: 'hand', player: pl }, { kind: 'deck', player: pl }, true);

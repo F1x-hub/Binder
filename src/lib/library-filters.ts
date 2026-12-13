@@ -6,6 +6,7 @@ import { CARD_LANGUAGES, LANGUAGE_LABELS, type CardLanguage } from '@/lib/langua
 import { normalizeNumber } from '@/lib/matching';
 import type { LimitlessRef } from '@/lib/limitless';
 import type { CardPrice } from '@/lib/prices';
+import { setNames, setSearchNames, type SetNames } from '@/lib/set-names';
 
 /**
  * Фильтры, сортировка и раскладка альбома по карманам биндера. Без интерфейса и без сети:
@@ -15,12 +16,14 @@ import type { CardPrice } from '@/lib/prices';
 /** Поля карты альбома, которые нужны фильтрам. CardView подходит целиком. */
 export type AlbumCard = Pick<
   OwnedCard,
-  'docId' | 'cardId' | 'catalog' | 'setId' | 'lang' | 'count' | 'variant' | 'condition' | 'printed' | 'addedAt'
+  'docId' | 'cardId' | 'catalog' | 'setId' | 'lang' | 'count' | 'variant' | 'version' | 'condition' | 'printed' | 'addedAt'
 > & {
   name: string;
   englishName: string | null;
   localId: string;
+  /** Имя сета в каталоге, на его языке; показывать — через setNames (src/lib/set-names.ts) */
   setName: string;
+  setEnglish?: string | null;
   printedTotal: number | null;
   releaseDate: string | null;
   price: CardPrice | null;
@@ -124,8 +127,8 @@ export function cardNames(card: Pick<AlbumCard, 'name' | 'englishName' | 'printe
 }
 
 /**
- * Каждое слово запроса должно найтись в одном из имён карты или в сете (имя или код:
- * «Surging Sparks», «SV2a», «MBG»). Слово с цифрами («125», «#125», «125/197») ещё и
+ * Каждое слово запроса должно найтись в одном из имён карты или в сете (английское имя,
+ * оригинальное или код: «Mirage Forest», «まぼろしの森», «SV2a», «MBG»). Слово с цифрами («125», «#125», «125/197») ещё и
  * сверяется с номером карты; слово из одних цифр в сете не ищется, иначе «151» нашло бы
  * весь сет «151», а не карту № 151.
  */
@@ -133,10 +136,7 @@ export function matchesQuery(card: AlbumCard, query: string): boolean {
   const terms = queryTerms(query);
   if (terms.length === 0) return true;
   const haystack = cardNames(card).join(' | ');
-  const sets = [card.setName, card.setId, card.printed?.setCode]
-    .filter((name): name is string => Boolean(name))
-    .map(searchKey)
-    .join(' | ');
+  const sets = setSearchNames(card).map(searchKey).join(' | ');
   const number = card.localId ? normalizeNumber(card.localId) : null;
   return terms.every((term) => {
     if (haystack.includes(term)) return true;
@@ -201,7 +201,7 @@ export function albumOrder(a: AlbumCard, b: AlbumCard): number {
 }
 
 /**
- * Цена для сортировки. Доллары и евро не сравниваются между собой (курса в Binder нет):
+ * Цена для сортировки. Евро остаются, только если нет курса (обычно они пересчитаны в доллары):
  * сначала карты с ценой TCGplayer, потом с ценой только Cardmarket, карты без цены — всегда в конце.
  */
 function priceRank(price: CardPrice | null): { tier: number; value: number } {
@@ -238,12 +238,19 @@ export function sortCards<T extends AlbumCard>(cards: readonly T[], sort: Librar
 
 export type SetGroup<T extends AlbumCard> = {
   key: string;
-  setName: string;
+  /** Имя сета: английское главным, оригинальное вторым */
+  set: SetNames;
   /** Пояснение к группе карт вне базы */
   note: string | null;
   printedTotal: number | null;
   cards: T[];
 };
+
+/** «JP», «CN»: каталог карты, если он не английский; у карты вне базы — её язык. */
+export function editionLabel(card: Pick<AlbumCard, 'catalog' | 'lang'>): string | null {
+  const lang = card.catalog ?? card.lang;
+  return lang === 'en' || lang === 'other' ? null : LANGUAGE_LABELS[lang].short;
+}
 
 /** Группы по сетам в порядке первого появления карт: на входе уже отсортированные карты. */
 export function groupBySet<T extends AlbumCard>(cards: readonly T[]): SetGroup<T>[] {
@@ -252,7 +259,7 @@ export function groupBySet<T extends AlbumCard>(cards: readonly T[]): SetGroup<T
     const key = setKey(card);
     const group = groups.get(key) ?? {
       key,
-      setName: card.setName,
+      set: setNames(card),
       note: card.catalog ? null : `${LANGUAGE_LABELS[card.lang].card.toLowerCase()}, нет в базе TCGdex`,
       printedTotal: card.printedTotal,
       cards: [],
@@ -295,7 +302,15 @@ export function setCountLabel(cards: readonly AlbumCard[], total: number): strin
 
 const SECRET_FORMS: WordForms = ['секретная', 'секретных', 'секретных'];
 
-export type SetProgress = { key: string; setName: string; owned: number; secret: number; total: number };
+export type SetProgress = {
+  key: string;
+  set: SetNames;
+  /** «JP» у неанглийского каталога: английские имена у изданий одного сета одинаковые */
+  edition: string | null;
+  owned: number;
+  secret: number;
+  total: number;
+};
 
 /** Прогресс сетов для боковой панели: только сеты, у которых известно число карт. */
 export function setProgress(cards: readonly AlbumCard[]): SetProgress[] {
@@ -304,7 +319,8 @@ export function setProgress(cards: readonly AlbumCard[]): SetProgress[] {
       ? [
           {
             key: group.key,
-            setName: group.setName,
+            set: group.set,
+            edition: editionLabel(group.cards[0]!),
             owned: ownedInSet(group.cards, group.printedTotal),
             secret: secretInSet(group.cards, group.printedTotal),
             total: group.printedTotal,
@@ -324,7 +340,8 @@ export function mostValuable<T extends AlbumCard>(cards: readonly T[], limit: nu
 
 /* ---------- Варианты для выпадающих списков ---------- */
 
-export type FilterOption<T extends string> = { value: T; label: string };
+/** hint — второе имя (оригинальное имя сета), в подсказке пункта. */
+export type FilterOption<T extends string> = { value: T; label: string; hint?: string };
 
 /** Язык во множественном числе, как пункт фильтра. */
 export const LANGUAGE_FILTER_LABELS: Record<CardLanguage, string> = {
@@ -417,8 +434,13 @@ export type FilterChoices = {
 export function filterChoices(cards: readonly AlbumCard[], facets: ReadonlyMap<string, CardFacet>): FilterChoices {
   const sets = groupBySet(sortCards(cards, 'number')).map((group) => {
     const card = group.cards[0]!;
-    const suffix = !card.catalog ? ' (вне базы)' : card.catalog !== 'en' ? ` · ${LANGUAGE_LABELS[card.lang].short}` : '';
-    return { value: group.key, label: `${group.setName}${suffix}` };
+    const edition = editionLabel(card);
+    const suffix = !card.catalog ? ' (вне базы)' : edition ? ` · ${edition}` : '';
+    return {
+      value: group.key,
+      label: `${group.set.primary}${suffix}`,
+      ...(group.set.secondary ? { hint: group.set.secondary } : {}),
+    };
   });
   const langs = CARD_LANGUAGES.filter((lang) => cards.some((card) => card.lang === lang)).map((lang) => ({
     value: lang,

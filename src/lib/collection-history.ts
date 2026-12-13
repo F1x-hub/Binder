@@ -46,6 +46,7 @@ function japaneseUsdRefs(views: CardView[]) {
   return japaneseRefs(views).filter((ref) => priced.get(ref.key)?.price?.u != null);
 }
 
+const cents = (value: number) => Math.round(value * 100) / 100;
 const day = (month: string, dd: string) => `${month}-${dd.padStart(2, '0')}`;
 
 /** Цены карт альбома по дням из месячных документов. Карты без нынешней цены в историю не идут. */
@@ -56,12 +57,14 @@ export function historyCards(views: CardView[], docs: MonthDocs): HistoryCard[] 
     const currency = price?.u != null ? 'usd' : price?.e != null ? 'eur' : null;
     if (!price || !currency) return [];
     const days: Record<string, number> = {};
+    const scale = price.from && price.u && price.e ? price.u / price.e : null;
 
     if (view.cardId && view.catalog && !view.approximate) {
       for (const [month, data] of docs.get(priceDocId(view.catalog, view.setId)) ?? []) {
         const byDay = (data[view.cardId] ?? {}) as Record<string, CardPrice>;
         for (const [dd, entry] of Object.entries(byDay)) {
-          const value = currency === 'usd' ? entry?.u : entry?.e;
+          // Доллары найдены не у TCGdex (из евро или у TCGplayer): в истории лежат евро, ряд идёт по ним
+          const value = currency === 'usd' ? (entry?.u ?? (scale && entry?.e ? cents(entry.e * scale) : null)) : entry?.e;
           if (typeof value === 'number' && value > 0) days[day(month, dd)] = value;
         }
       }
@@ -88,7 +91,6 @@ export function historyCards(views: CardView[], docs: MonthDocs): HistoryCard[] 
 const DAY_MS = 86_400_000;
 const dayNumber = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10))) / DAY_MS;
 const dayString = (number: number) => new Date(number * DAY_MS).toISOString().slice(0, 10);
-const cents = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Стоимость альбома по дням, от первого дня с известной ценой до сегодня. День без цены

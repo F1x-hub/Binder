@@ -6,6 +6,7 @@ import { countLabel, timeAgo, type WordForms } from '@/lib/format';
 import type { ClubMember } from '@/lib/friends';
 import { htmlLang } from '@/lib/languages';
 import { displayNames } from '@/lib/names';
+import { setNames } from '@/lib/set-names';
 import type { CardView } from '@/lib/useCardViews';
 import { Avatar } from '@/ui/Avatar';
 import { CardImage } from '@/ui/CardImage';
@@ -33,7 +34,7 @@ const fullDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle
 
 /** Сет карты для ленты: у карты вне базы без кода сета его нет. */
 function setLabel(view: CardView): string | null {
-  return view.printed && !view.printed.setCode ? null : view.setName;
+  return view.printed && !view.printed.setCode ? null : setNames(view).primary;
 }
 
 /** «MBG · 003/021», «Surging Sparks · 238/191». */

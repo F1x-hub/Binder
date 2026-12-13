@@ -1,4 +1,4 @@
-import { cached } from '@/lib/kv-cache';
+import { toUsdRate } from '@/lib/fx';
 import { koCatalog, splitKoId } from '@/lib/ko-catalog';
 import { fetchPokepolioSet, matchPokepolio, pokepolioSetFor, pokepolioSets, type PokepolioCard } from '@/lib/pokepolio';
 import type { CardPrice } from '@/lib/price-refresh';
@@ -12,19 +12,8 @@ import type { CardPrice } from '@/lib/price-refresh';
  * Если сет не загрузился или курса нет, его карты в ответ не попадают и остаются со вчерашней ценой.
  */
 
-const FX_URL = 'https://api.frankfurter.dev/v1/latest?base=KRW&symbols=USD';
-const DAY = 24 * 60 * 60 * 1000;
-
 /** Сколько долларов в одной воне (около 0.0007). */
-export function krwToUsd(): Promise<number> {
-  return cached('fx:KRW-USD', DAY, async () => {
-    const response = await fetch(FX_URL);
-    if (!response.ok) throw new Error(`frankfurter ${response.status}`);
-    const rate = ((await response.json()) as { rates?: { USD?: number } }).rates?.USD;
-    if (typeof rate !== 'number' || !(rate > 0 && rate < 0.01)) throw new Error('frankfurter: нет курса');
-    return rate;
-  });
-}
+export const krwToUsd = (): Promise<number> => toUsdRate('KRW');
 
 export function usdFrom(krw: number | null, rate: number): number | null {
   if (krw === null) return null;

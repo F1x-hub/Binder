@@ -151,11 +151,12 @@ service cloud.firestore {
 
         allow create: if isOwner()
           && validId(cardId, 60)
-          && request.resource.data.keys().hasOnly(['setId', 'count', 'variant', 'condition', 'lang', 'printed', 'addedAt', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['setId', 'count', 'variant', 'version', 'condition', 'lang', 'printed', 'addedAt', 'updatedAt'])
           && request.resource.data.keys().hasAll(['setId', 'count', 'addedAt', 'updatedAt'])
           && validId(request.resource.data.setId, 40)
           && validCount(request.resource.data.count)
           && validVariant(request.resource.data)
+          && validVersion(request.resource.data)
           && validCondition(request.resource.data)
           && validLang(request.resource.data)
           && validPrinted(request.resource.data)
@@ -163,9 +164,10 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
 
         allow update: if isOwner()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'variant', 'condition', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'variant', 'version', 'condition', 'updatedAt'])
           && validCount(request.resource.data.count)
           && validVariant(request.resource.data)
+          && validVersion(request.resource.data)
           && validCondition(request.resource.data)
           && request.resource.data.updatedAt == request.time;
 
@@ -181,6 +183,11 @@ service cloud.firestore {
 
         function validVariant(data) {
           return !('variant' in data) || data.variant in ['normal', 'holo', 'reverse'];
+        }
+
+        // Издание, узор или штамп (VERSION_PATTERN в src/lib/card-version.ts); без поля — обычная версия
+        function validVersion(data) {
+          return !('version' in data) || (data.version is string && data.version.matches('^[a-z0-9.-]{1,60}$'));
         }
 
         // Состояние по шкале TCGplayer (CONDITIONS в src/lib/collection.ts); без поля — Near Mint

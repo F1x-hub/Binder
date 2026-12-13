@@ -28,6 +28,23 @@ export type SetDetail = {
 /** Цены одного варианта карты на TCGplayer, в долларах. */
 export type TcgplayerPrice = { marketPrice?: number | null; midPrice?: number | null; lowPrice?: number | null };
 
+/** Одна версия карты у TCGdex: печать, издание или штамп, узор — и своя цена. */
+export type DetailedVariant = {
+  type?: string;
+  /** «unlimited», «shadowless», «no-rarity» */
+  subtype?: string;
+  /** «1st-edition», «pre-release», «staff» */
+  stamp?: string[];
+  /** Узор: «pokeball», «masterball», «cosmos» */
+  foil?: string;
+  size?: string;
+  thirdParty?: { tcgplayer?: number; cardmarket?: number };
+  pricing?: {
+    tcgplayer?: Record<string, unknown> | null;
+    cardmarket?: { trend?: number | null; avg?: number | null; [key: string]: unknown } | null;
+  };
+};
+
 export type CardDetail = CardBrief & {
   rarity?: string;
   category?: string;
@@ -38,6 +55,8 @@ export type CardDetail = CardBrief & {
   /** Номера покемонов в Национальном покедексе */
   dexId?: number[];
   variants?: { normal?: boolean; holo?: boolean; reverse?: boolean; firstEdition?: boolean };
+  /** Все версии карты: издания, узоры, штампы (src/lib/card-version.ts) */
+  variants_detailed?: DetailedVariant[];
   set: { id: string; name: string; cardCount?: CardCount };
   pricing?: {
     tcgplayer?: Record<string, unknown>;

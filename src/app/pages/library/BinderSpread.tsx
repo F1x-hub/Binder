@@ -21,10 +21,13 @@ import {
 } from '@/lib/library-filters';
 import { isPocketCard } from '@/lib/tcgdex';
 import type { CardView } from '@/lib/useCardViews';
+import { setNames } from '@/lib/set-names';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
 import { BackIcon, ForwardIcon } from '@/ui/Icons';
+import { buyCardOf, buyShop } from '@/lib/buy-link';
 import { AlbumCard } from './AlbumCard';
+import { BuyLink } from './BuyLink';
 import styles from './BinderSpread.module.css';
 import { NothingFound } from './NothingFound';
 
@@ -111,7 +114,7 @@ type Props = {
  * Разворот биндера: две страницы по девять карманов и корешок с кольцами посередине.
  * Если выбран один сет, сортировка по номеру и других фильтров нет, разворот повторяет
  * настоящий биндер сета: все карты по порядку, недостающие — скан без цвета (нет скана — пустой
- * карман с номером). Список сета — из TCGdex, у японских сетов вне TCGdex — из Limitless.
+ * карман с номером), и она ведёт на страницу карты в магазине (BuyLink). Список сета — из TCGdex, у японских сетов вне TCGdex — из Limitless.
  * Иначе карманы заполняются найденными картами подряд. Листается кнопками и стрелками ← →.
  */
 export function BinderSpread({ cards, albumSize, filters, sort, setTitle, spread, onSpread, onReset, uid }: Props) {
@@ -264,11 +267,16 @@ function BinderPage({
           // Закладка: черта над каждой картой сета, имя сета — у первой карты сета (жирно)
           // и у первой карты страницы, если сет продолжается (бледнее)
           const starts = setStarts?.has(pocket.key) ?? false;
-          const tab = setStarts && (starts || slot === 0) ? pocket.card.setName : null;
+          const set = setNames(pocket.card);
+          const tab = setStarts && (starts || slot === 0) ? set.primary : null;
           return (
             <li key={pocket.key} className={styles.slot}>
               {setStarts && (
-                <span className={cx(styles.setTab, styles.inSet, starts && styles.setStart)} title={pocket.card.setName}>
+                <span
+                  className={cx(styles.setTab, styles.inSet, starts && styles.setStart)}
+                  lang={set.lang}
+                  title={set.secondary ? `${set.primary} (${set.secondary})` : set.primary}
+                >
                   {tab}
                 </span>
               )}
@@ -284,8 +292,9 @@ function BinderPage({
               {pocket.number}
             </div>
           );
-          return (
-            <li key={pocket.key} className={styles.slot}>
+          const buy = buyCardOf(pocket);
+          const content = (
+            <>
               {/* Скан карты, которой нет в альбоме (из базы или найденный в сети), — без цвета; нет скана — пустой карман с номером */}
               {pocket.image || pocket.limitless || cardArt.covers(pocket.art) ? (
                 <div className={styles.missingCover} aria-hidden="true">
@@ -305,10 +314,22 @@ function BinderPage({
                   {pocket.name}
                 </span>
                 <span className={styles.missingNumber} aria-hidden="true">
-                  № {pocket.number}
+                  <span>№ {pocket.number}</span>
+                  {buy && <span className={styles.buy}>{buyShop(buy)} ↗</span>}
                 </span>
                 <span className={styles.srOnly}>, номер {pocket.number}, нет в альбоме</span>
               </div>
+            </>
+          );
+          return (
+            <li key={pocket.key} className={styles.slot}>
+              {buy ? (
+                <BuyLink card={buy} label={`${pocket.name}, номер ${pocket.number}, нет в альбоме`} className={styles.missingLink}>
+                  {content}
+                </BuyLink>
+              ) : (
+                content
+              )}
             </li>
           );
         }
