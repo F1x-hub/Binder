@@ -8,10 +8,11 @@ import {
 import { Timestamp, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { removeMember, setInvitesLeft, setRole } from '@/lib/admin';
+import { clubDeepseekKey, forgetClubDeepseekKey, removeClubDeepseekKey, saveClubDeepseekKey } from '@/lib/club-deepseek';
 import { readClubKeys, saveClubKeys, type ClubKey } from '@/lib/club-keys';
 import { STARTING_INVITES, joinWithInvite } from '@/lib/membership';
 
-// Роли (поле role в members/{uid}), ключи JustTCG клуба (config/justtcg) и то, что админ может
+// Роли (поле role в members/{uid}), ключи JustTCG (config/justtcg) и DeepSeek (config/deepseek) клуба и то, что админ может
 // делать с участниками. Остальные правила проверяют firestore.test.ts, showcase.test.ts и decks.test.ts.
 
 const CODE = 'AB3D-7K2Q';
@@ -190,6 +191,65 @@ describe('ключи JustTCG клуба', () => {
     await seedClub();
     await assertFails(setDoc(doc(as('owner'), 'config/other'), { items: [], updatedAt: serverTimestamp(), updatedBy: 'owner' }));
     await assertFails(getDoc(doc(as('ann'), 'config/other')));
+  });
+});
+
+describe('ключ DeepSeek клуба', () => {
+  // Ключ кэшируется в памяти модуля на пять минут: каждое чтение в тестах — заново
+  const readKey = (db: Firestore) => {
+    forgetClubDeepseekKey();
+    return clubDeepseekKey(db);
+  };
+
+  it('админ сохраняет ключ, все участники его читают; ключа нет — пустая строка', async () => {
+    await seedClub();
+    expect(await readKey(as('bob'))).toBe('');
+    await assertSucceeds(saveClubDeepseekKey(as('owner'), 'owner', ' sk-abc123def456 '));
+    expect(await readKey(as('bob'))).toBe('sk-abc123def456');
+    expect(await readKey(as('ann'))).toBe('sk-abc123def456');
+  });
+
+  it('чужие ключ не читают: гость, вошедший не участник', async () => {
+    await seedClub();
+    await saveClubDeepseekKey(as('owner'), 'owner', 'sk-abc123def456');
+    await assertFails(getDoc(doc(guest(), 'config/deepseek')));
+    await assertFails(readKey(as('stranger')));
+  });
+
+  it('обычный участник ключ не ставит, не меняет и не удаляет; админ удаляет', async () => {
+    await seedClub();
+    await assertFails(saveClubDeepseekKey(as('ann'), 'ann', 'sk-mine12345'));
+    await saveClubDeepseekKey(as('owner'), 'owner', 'sk-abc123def456');
+    await assertFails(saveClubDeepseekKey(as('bob'), 'bob', 'sk-mine12345'));
+    await assertFails(deleteDoc(doc(as('ann'), 'config/deepseek')));
+    expect((await readAsSystem('config/deepseek'))?.key).toBe('sk-abc123def456');
+    await assertSucceeds(removeClubDeepseekKey(as('owner')));
+    expect(await readAsSystem('config/deepseek')).toBeUndefined();
+  });
+
+  it('админ, которого убрали из клуба, ключ не меняет', async () => {
+    await seedClub();
+    await seedMember('second', { role: 'admin' });
+    await removeMember(as('owner'), 'second');
+    await assertFails(saveClubDeepseekKey(as('second'), 'second', 'sk-abc123def456'));
+  });
+
+  it('форма документа проверяется: один ключ по шаблону, только нужные поля, автор и время записи', async () => {
+    await seedClub();
+    const ref = doc(as('owner'), 'config/deepseek');
+    const now = serverTimestamp();
+    await assertFails(setDoc(ref, { key: 'sk-abc', updatedAt: now, updatedBy: 'owner' }));
+    await assertFails(setDoc(ref, { key: 'sk abc 123 456', updatedAt: now, updatedBy: 'owner' }));
+    await assertFails(setDoc(ref, { key: 'x'.repeat(201), updatedAt: now, updatedBy: 'owner' }));
+    await assertFails(setDoc(ref, { key: 12345678, updatedAt: now, updatedBy: 'owner' }));
+    await assertFails(setDoc(ref, { key: 'sk-abc123def456', updatedAt: now, updatedBy: 'ann' }));
+    await assertFails(setDoc(ref, { key: 'sk-abc123def456', updatedAt: Timestamp.fromMillis(0), updatedBy: 'owner' }));
+    await assertFails(setDoc(ref, { key: 'sk-abc123def456', updatedAt: now, updatedBy: 'owner', items: [] }));
+    await assertFails(setDoc(ref, { key: 'sk-abc123def456', updatedBy: 'owner' }));
+    // Форма ключей JustTCG под именем deepseek не проходит, и наоборот
+    await assertFails(setDoc(ref, { items: [], updatedAt: now, updatedBy: 'owner' }));
+    await assertFails(setDoc(doc(as('owner'), 'config/justtcg'), { key: 'sk-abc123def456', updatedAt: now, updatedBy: 'owner' }));
+    await assertSucceeds(setDoc(ref, { key: 'sk-abc123def456', updatedAt: now, updatedBy: 'owner' }));
   });
 });
 

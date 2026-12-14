@@ -4,8 +4,10 @@ import { Link } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { MAX_INVITES, removeMember, setInvitesLeft, setRole, useIsAdmin } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-state';
+import { deepseekConfigRef, deepseekKeyFrom, removeClubDeepseekKey, saveClubDeepseekKey, validDeepseekKeyText } from '@/lib/club-deepseek';
 import { MAX_CLUB_KEYS, MAX_LABEL, clubKeysFrom, maskKey, saveClubKeys, validKeyText, type ClubKey } from '@/lib/club-keys';
 import { binderDb } from '@/lib/db';
+import { checkDeepseekKey, forgetLegacyDeepseekKey, loadLegacyDeepseekKey, type KeyStatus as DeepseekCheck } from '@/lib/deepseek';
 import { CARD_FORMS, INVITE_FORMS, countLabel } from '@/lib/format';
 import { clubMemberFrom } from '@/lib/friends';
 import { checkJusttcgKey, type KeyCheck } from '@/lib/justtcg';
@@ -24,7 +26,7 @@ import pageStyles from './Page.module.css';
 import styles from './AdminPage.module.css';
 
 /**
- * Страница админа, #/admin: ключи JustTCG клуба и участники. Видна в меню аккаунта только
+ * Страница админа, #/admin: ключ DeepSeek и ключи JustTCG клуба, участники. Видна в меню аккаунта только
  * админу (role: 'admin' в members/{uid}); правила всё равно проверяют каждую запись.
  */
 export function AdminPage() {
@@ -53,10 +55,261 @@ export function AdminPage() {
     <>
       <h1 className={pageStyles.title}>Админ</h1>
       <div className={styles.stack}>
+        <DeepseekPanel uid={uid} />
         <KeysPanel uid={uid} />
         <MembersPanel uid={uid} />
       </div>
     </>
+  );
+}
+
+/* ---------- Ключ DeepSeek ---------- */
+
+type DeepseekState = DeepseekCheck | 'checking';
+
+/** Итог проверки ключа словами; ok — с галочкой. */
+function DeepseekStatus({ state }: { state: DeepseekState | null }) {
+  switch (state) {
+    case 'checking':
+      return <span>Проверяем ключ…</span>;
+    case 'ok':
+      return (
+        <span className={styles.ok}>
+          <CheckIcon size={14} stroke={2.4} />
+          Ключ работает, модель V4.1 Flash
+        </span>
+      );
+    case 'invalid':
+      return <span className={styles.problem}>Ключ не подошёл: сканер у участников не работает</span>;
+    case 'no-model':
+      return <span className={styles.problem}>Ключ работает, но модель deepseek-flash недоступна</span>;
+    case 'offline':
+      return <span className={styles.problem}>Не удалось проверить ключ: нет связи</span>;
+    case null:
+      return <span>«Проверить» бесплатна: DeepSeek только отдаёт список моделей.</span>;
+  }
+}
+
+/**
+ * Ключ DeepSeek клуба (config/deepseek, src/lib/club-deepseek.ts): на нём работают сканер и оценка
+ * состояния у всех участников. Один ключ: заменить, проверить, удалить. Личный ключ, оставшийся
+ * в этом браузере от прежних настроек, можно сделать ключом клуба.
+ */
+function DeepseekPanel({ uid }: { uid: string }) {
+  const titleId = useId();
+  const inputId = useId();
+  /** null — документ ещё не пришёл, '' — ключа нет */
+  const [key, setKey] = useState<string | null>(null);
+  const [check, setCheck] = useState<DeepseekState | null>(null);
+  const [draft, setDraft] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [legacy, setLegacy] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Ключ набран, но не сохранён: обновление Binder подождёт
+  useUpdateBlocker('admin-key', draft.trim() !== '');
+
+  useEffect(
+    () =>
+      onSnapshot(
+        deepseekConfigRef(binderDb()),
+        (snapshot) => setKey(deepseekKeyFrom(snapshot.data())),
+        () => setError('Не удалось прочитать ключ DeepSeek. Проверь интернет.'),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    void loadLegacyDeepseekKey().then(setLegacy).catch(() => undefined);
+  }, []);
+
+  // Личный ключ уже стал ключом клуба: в этом браузере он больше не нужен
+  useEffect(() => {
+    if (!legacy || key !== legacy) return;
+    void forgetLegacyDeepseekKey();
+    setLegacy('');
+  }, [key, legacy]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  const runCheck = async (value: string) => {
+    setCheck('checking');
+    const result = await checkDeepseekKey(value);
+    setCheck(result);
+    return result;
+  };
+
+  /** Ключ проверяется до записи: неподошедший ключ сломал бы сканер всем участникам. */
+  const save = async (value: string) => {
+    const clean = value.trim();
+    if (!validDeepseekKeyText(clean)) {
+      setError('Это не похоже на ключ DeepSeek: нужны латинские буквы, цифры, «_» или «-», от 8 символов.');
+      return false;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      const result = await runCheck(clean);
+      if (result === 'invalid') {
+        setError('DeepSeek этот ключ не принял. Ключ клуба не изменён.');
+        return false;
+      }
+      await saveClubDeepseekKey(binderDb(), uid, clean);
+      setReplacing(false);
+      setDraft('');
+      setReveal(false);
+      return true;
+    } catch {
+      setError('Не получилось сохранить. Проверь интернет и попробуй ещё раз.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await removeClubDeepseekKey(binderDb());
+      setCheck(null);
+    } catch {
+      setError('Не получилось удалить. Проверь интернет и попробуй ещё раз.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void save(draft);
+  };
+
+  const showLegacy = Boolean(legacy) && key !== null && key !== legacy;
+  const showForm = key === '' || replacing;
+
+  return (
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <div className={styles.panelHead}>
+        <h2 id={titleId} className={styles.panelTitle}>
+          Ключ DeepSeek
+        </h2>
+        <p className={styles.panelText}>
+          На нём работают сканер и оценка состояния у всех участников: им вводить ничего не нужно. Ключ видят все участники клуба, а
+          платит за распознавание его хозяин. Взять ключ: platform.deepseek.com.
+        </p>
+      </div>
+
+      {showLegacy && (
+        <div className={styles.legacy}>
+          <p>
+            В этом браузере остался твой ключ {maskKey(legacy)} из прежних настроек.{' '}
+            {key ? 'Заменить им ключ клуба?' : 'Сделать его ключом клуба?'}
+          </p>
+          <div className={styles.actions}>
+            <button type="button" className={styles.ghost} disabled={saving} onClick={() => void save(legacy)}>
+              Сделать ключом клуба
+            </button>
+            <button
+              type="button"
+              className={styles.ghost}
+              onClick={() => {
+                void forgetLegacyDeepseekKey();
+                setLegacy('');
+              }}
+            >
+              Забыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      {key === null ? (
+        <p className={styles.muted}>Загружаем ключ…</p>
+      ) : key === '' ? (
+        <p className={styles.muted}>Ключа пока нет. Пока его нет, сканер и оценка состояния не работают ни у кого в клубе.</p>
+      ) : (
+        <div className={styles.clubKey}>
+          <div className={styles.keyMain}>
+            <div className={styles.keyLine}>
+              <span className={styles.secret}>{reveal ? key : maskKey(key)}</span>
+              <button type="button" className={styles.inlineButton} onClick={() => setReveal((value) => !value)}>
+                {reveal ? 'Скрыть' : 'Показать'}
+              </button>
+            </div>
+            <p className={styles.hint}>
+              <DeepseekStatus state={check} />
+            </p>
+          </div>
+          <div className={styles.actions}>
+            <button type="button" className={styles.ghost} disabled={check === 'checking'} onClick={() => void runCheck(key)}>
+              Проверить
+            </button>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={saving}
+              aria-expanded={replacing}
+              onClick={() => {
+                setReplacing((value) => !value);
+                setDraft('');
+                setError(null);
+              }}
+            >
+              {replacing ? 'Не менять' : 'Заменить'}
+            </button>
+            <button
+              type="button"
+              className={cx(styles.ghost, confirming && styles.danger)}
+              disabled={saving}
+              onClick={() => {
+                if (!confirming) {
+                  setConfirming(true);
+                  return;
+                }
+                setConfirming(false);
+                void remove();
+              }}
+            >
+              {confirming ? 'Точно удалить?' : 'Удалить'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showForm && (
+        <form className={cx(styles.addForm, styles.singleForm)} onSubmit={submit}>
+          <div className={fieldStyles.field}>
+            <label htmlFor={inputId} className={fieldStyles.label}>
+              {key ? 'Новый ключ DeepSeek' : 'Ключ DeepSeek'}
+            </label>
+            <input
+              id={inputId}
+              className={fieldStyles.input}
+              type="password"
+              placeholder="sk-…"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+          </div>
+          <Button type="submit" className={styles.addButton} disabled={saving || !draft.trim()}>
+            {saving ? 'Проверяем…' : 'Сохранить ключ'}
+          </Button>
+        </form>
+      )}
+
+      <p role="status" className={error ? styles.error : styles.muted}>
+        {error ?? ''}
+      </p>
+    </section>
   );
 }
 

@@ -4,23 +4,23 @@ import type { EditionStyle } from '@/lib/photo';
 import { namesMatch, normalizeEnergyType, type Box, type CardAttack, type DetectedCard } from '@/lib/matching';
 
 /**
- * Распознавание карт моделью DeepSeek. Ключ вводит сам пользователь, он хранится
- * только в chrome.storage.local этого браузера и никуда больше не уходит.
+ * Распознавание карт моделью DeepSeek. Ключ общий для клуба (config/deepseek, src/lib/club-deepseek.ts),
+ * его добавляет админ; функции здесь получают ключ параметром.
  * Модель deepseek-flash (DeepSeek-V4.1-Flash) принимает картинки и умеет отвечать строго JSON.
  */
 const API = 'https://api.deepseek.com';
 export const DEEPSEEK_MODEL = 'deepseek-flash';
-const KEY_STORAGE = 'deepseekKey';
+/** Где лежал личный ключ, пока ключ не стал общим для клуба. */
+const LEGACY_KEY_STORAGE = 'deepseekKey';
 
-export async function loadDeepseekKey(): Promise<string> {
-  const stored: unknown = (await browser.storage.local.get(KEY_STORAGE))[KEY_STORAGE];
-  return typeof stored === 'string' ? stored : '';
+/** Личный ключ из прежних настроек этого браузера: админ может перенести его в ключ клуба. */
+export async function loadLegacyDeepseekKey(): Promise<string> {
+  const stored: unknown = (await browser.storage.local.get(LEGACY_KEY_STORAGE))[LEGACY_KEY_STORAGE];
+  return typeof stored === 'string' ? stored.trim() : '';
 }
 
-export async function saveDeepseekKey(key: string): Promise<void> {
-  const trimmed = key.trim();
-  if (trimmed) await browser.storage.local.set({ [KEY_STORAGE]: trimmed });
-  else await browser.storage.local.remove(KEY_STORAGE);
+export async function forgetLegacyDeepseekKey(): Promise<void> {
+  await browser.storage.local.remove(LEGACY_KEY_STORAGE);
 }
 
 export type KeyStatus = 'ok' | 'invalid' | 'no-model' | 'offline';
@@ -430,9 +430,9 @@ export function recognizeErrorMessage(error: unknown): string {
   if (error instanceof RecognizeError) {
     switch (error.reason) {
       case 'invalid-key':
-        return 'Ключ DeepSeek не подошёл. Проверь его в настройках.';
+        return 'Ключ DeepSeek клуба не подошёл. Скажи админу: он меняет ключ на странице «Админ».';
       case 'no-balance':
-        return 'На счёте DeepSeek закончились деньги.';
+        return 'На счёте DeepSeek клуба закончились деньги. Скажи админу.';
       case 'rate-limit':
         return 'DeepSeek просит подождать. Попробуй через минуту.';
       case 'offline':

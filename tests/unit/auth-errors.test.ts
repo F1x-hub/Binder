@@ -14,7 +14,13 @@ describe('authErrorMessage', () => {
 
   it('узнаёт браузер без chrome.identity', () => {
     expect(authErrorMessage(new Error('This API is not supported on Microsoft Edge.'))).toBe(
-      'Вход через Google работает только в Google Chrome.',
+      'В этом браузере вход через Google не работает. Открой Binder в Chrome или Edge.',
+    );
+  });
+
+  it('узнаёт окно входа Google, которое не загрузилось', () => {
+    expect(authErrorMessage(new Error('Authorization page could not be loaded.'))).toContain(
+      'Не открылась страница входа Google',
     );
   });
 
@@ -34,8 +40,14 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage(firebaseError('auth/network-request-failed'))).toContain('Нет связи');
   });
 
-  it('для остального даёт общий текст', () => {
-    expect(authErrorMessage(new Error('???'))).toBe('Не получилось войти. Попробуй ещё раз.');
-    expect(authErrorMessage('строка вместо ошибки')).toBe('Не получилось войти. Попробуй ещё раз.');
+  it('для остального даёт общий текст с исходной причиной: по ней друг расскажет, что случилось', () => {
+    expect(authErrorMessage(new Error('The user turned off browser signin'))).toBe(
+      'Не получилось войти (The user turned off browser signin). Попробуй ещё раз.',
+    );
+    expect(authErrorMessage(firebaseError('auth/internal-error'))).toBe(
+      'Не получилось войти (auth/internal-error). Попробуй ещё раз.',
+    );
+    expect(authErrorMessage(new Error(''))).toBe('Не получилось войти. Попробуй ещё раз.');
+    expect(authErrorMessage(new Error('x'.repeat(500))).length).toBeLessThan(220);
   });
 });

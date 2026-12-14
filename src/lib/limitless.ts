@@ -1,5 +1,5 @@
 import { cacheGet, cachePut } from '@/lib/kv-cache';
-import { normalizeNumber, type Candidate } from '@/lib/matching';
+import { normalizeEnergyType, normalizeNumber, type Candidate, type EnergyType } from '@/lib/matching';
 import { CatalogError } from '@/lib/tcgdex';
 
 /**
@@ -120,7 +120,11 @@ export function candidateLimitless(
 }
 
 /** Японская карта из Limitless: код сета в их записи, номер, имя по-японски и по-английски. */
-export type LimitlessCard = { set: string; number: string; name: string; englishName: string | null };
+/**
+ * Карта Limitless. hp и type — для сверки с прочитанным (у тренеров и энергии hp null); у записей
+ * кэша, сохранённых до них, полей нет, и findJapaneseCard такую запись перечитывает.
+ */
+export type LimitlessCard = { set: string; number: string; name: string; englishName: string | null; hp?: number | null; type?: EnergyType | null };
 
 type RawCard = { set?: unknown; number?: unknown; name?: unknown; translation?: unknown; [field: string]: unknown };
 
@@ -152,7 +156,8 @@ export async function findJapaneseCard(setCode: string, printedNumber: string): 
   // Найденная карта хранится 30 дней, отсутствие — сутки: новые сеты появляются в Limitless через несколько дней
   const key = `limitless:jp:${set.toUpperCase()}:${number}`;
   const known = await cacheGet<LimitlessCard>(key, 30 * DAY);
-  if (known) return known;
+  // Запись без hp — из кэша до сверки по HP: без него чужая печать с тем же номером проходила сверку
+  if (known && 'hp' in known) return known;
   if (await cacheGet<boolean>(`${key}:missing`, DAY)) return null;
   const card = await fetchCard(set, number, 'lang=jp');
   if (!card) {
@@ -165,6 +170,8 @@ export async function findJapaneseCard(setCode: string, printedNumber: string): 
     number: typeof card.number === 'string' && card.number ? card.number : number,
     name: card.name as string,
     englishName: typeof english?.name === 'string' && english.name ? english.name : null,
+    hp: typeof card.hp === 'number' && card.hp > 0 ? card.hp : null,
+    type: normalizeEnergyType(card.type),
   };
   void cachePut(key, found);
   return found;

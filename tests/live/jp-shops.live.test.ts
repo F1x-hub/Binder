@@ -53,11 +53,15 @@ describe('кандидаты сканера: TCGplayer и магазины пе�
     ['ナックラー', 'Trapinch', 40, 611291],
     ['ビブラーバ', 'Vibrava', 70, 611292],
   ] as const) {
-    it(`${name} δ HP ${hp}: печать колоды «封印!サーナイトex» (TCGplayer ${id}, без картинки) — со сканом магазина`, async () => {
-      expect(await tcgplayerHasImage(id)).toBe(false);
+    // В ноябре 2026 у этих товаров TCGplayer не было картинки, и скан давал магазин; к декабрю TCGplayer её добавил.
+    // Без своей картинки — скан Hareruya2, с ней — CDN TCGplayer (магазин тогда не спрашивается)
+    it(`${name} δ HP ${hp}: печать колоды «封印!サーナイトex» (TCGplayer ${id}) — с картинкой TCGplayer или магазина`, async () => {
+      const own = await tcgplayerHasImage(id);
       const list = await findCandidates(read({ name, englishName: english, hp, type: 'Psychic' }));
       const found = list.find((item) => item.cardId === `tp:${id}`);
-      expect(found?.image, list.map((item) => item.cardId).join(' ')).toMatch(/hareruya2\.com\/cdn\/shop\/products\/.*\.jpg/);
+      const ids = list.map((item) => item.cardId).join(' ');
+      if (own) expect(found?.image, ids).toMatch(new RegExp(`tcgplayer-cdn\\.tcgplayer\\.com/product/${id}_`));
+      else expect(found?.image, ids).toMatch(/hareruya2\.com\/cdn\/shop\/products\/.*\.jpg/);
     }, 120_000);
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HubState } from '@/lib/hub-client';
-import { HUB_BANNER_PAUSE, hubCanUpdate, hubLine, ofThisVersion, updateBanner, updateErrorText, updateStatus } from '@/lib/update-view';
+import { HUB_BANNER_PAUSE, hubCanUpdate, hubLine, ofThisVersion, updateBanner, updateErrorText, updateStatus, LOCAL_BUILD_DETAIL } from '@/lib/update-view';
 
 const NOW = Date.UTC(2026, 11, 13, 12, 0);
 
@@ -75,7 +75,9 @@ describe('строка раздела «Обновления»', () => {
   });
 
   it('локальная сборка видит новую версию, но кнопки у неё нет', () => {
-    expect(updateStatus(state({ enabled: false, updateAvailable: true, latestVersion: '0.3.0' }), NOW)).toMatchObject({ tone: 'info', action: null, detail: 'Локальная сборка сама не обновляется.' });
+    expect(updateStatus(state({ enabled: false, updateAvailable: true, latestVersion: '0.3.0' }), NOW)).toMatchObject({ tone: 'action', title: 'Вышла версия 0.3.0', action: null, detail: LOCAL_BUILD_DETAIL });
+    // Хаб работает, а сборка локальная: главной строкой, а не «Стоит последняя версия»
+    expect(updateStatus(state({ enabled: false }), NOW)).toMatchObject({ tone: 'action', title: 'Эта сборка сама не обновляется', action: null, detail: LOCAL_BUILD_DETAIL });
   });
 
   it('идёт установка', () => {
@@ -118,8 +120,8 @@ describe('строка раздела «Обновления»', () => {
     expect(updateStatus(state({ connected: false }), NOW)).toMatchObject({ tone: 'action', title: 'Папка Binder не подключена к хабу', action: null });
     expect(updateStatus(state({ folderMismatch: true }), NOW).title).toBe('Chrome загрузил Binder из другой папки');
     expect(updateStatus(state({ bindingVerified: false }), NOW).title).toBe('Хаб ещё не проверил папку Binder');
-    // Локальная сборка папку не подтверждает: ей об этом не говорят
-    expect(updateStatus(state({ bindingVerified: false, enabled: false }), NOW).title).toBe('Стоит последняя версия');
+    // Локальная сборка папку не подтверждает: ей говорят, что она сама не обновляется
+    expect(updateStatus(state({ bindingVerified: false, enabled: false }), NOW).title).toBe('Эта сборка сама не обновляется');
   });
 
   it('сбой важнее состояния хаба, состояние хаба важнее новой версии', () => {

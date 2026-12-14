@@ -170,13 +170,12 @@ export function UpdatesField({ labelledBy, compact = false }: Props) {
         </p>
       )}
 
-      {enabled ? (
+      {/* У локальной сборки переключателя нет: что она не обновляется, говорит главная строка */}
+      {enabled && (
         <label className={styles.auto}>
           <input type="checkbox" checked={known?.autoUpdate === true} onChange={(event) => void setAuto(event.target.checked)} />
           <span>Обновлять автоматически</span>
         </label>
-      ) : (
-        known && <p className={styles.local}>Это локальная сборка: она показывает состояние хаба, но сама не обновляется.</p>
       )}
     </div>
   );

@@ -1,9 +1,10 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
+import { useLocation } from 'wouter';
 import type { OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { imageFiles } from '@/lib/photo';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
-import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
+import { ClubKeyMissing } from '@/scan/ClubKeyMissing';
 import { Choice, Featured, Missing, PhotoChoice } from '@/scan/ScanFlow';
 import { useScan, type Photo, type ScanItem } from '@/scan/useScan';
 import { Zoom } from '@/scan/Zoom';
@@ -36,6 +37,7 @@ type Numbered = { item: ScanItem; n: number };
  */
 export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
   const scan = useScan(uid, owned);
+  const [, navigate] = useLocation();
   // Пока фото читается или карты не добавлены в альбом, Binder не перезагружается на новую версию
   useUpdateBlocker('scan', scan.busy || scan.adding || scan.items.length > 0);
   // Фото с главной добавляются один раз, как initialFiles у ScanFlow (повторный эффект их не удвоит)
@@ -103,12 +105,8 @@ export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
   };
 
   let body: ReactNode = null;
-  if (scan.key === '') {
-    body = (
-      <EmptyState variant="page" title="Нужен ключ DeepSeek" action={<DeepseekKeyField onReady={scan.setKey} />}>
-        Карточки распознаёт модель DeepSeek. Ключ вводится один раз и хранится только в этом браузере.
-      </EmptyState>
-    );
+  if (scan.key === '' || scan.keyFailed) {
+    body = <ClubKeyMissing variant="page" uid={uid} failed={scan.keyFailed} onRetry={scan.retryKey} onOpenAdmin={() => navigate('/admin')} />;
   } else if (scan.added !== null) {
     body = (
       <EmptyState

@@ -3,7 +3,6 @@ import { useId, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { invitesLeftLabel } from '@/lib/format';
 import type { Member } from '@/lib/membership';
-import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
 import { PhotoStoreField } from '@/settings/PhotoStoreField';
 import { UpdatesField } from '@/settings/UpdatesField';
 import { memberSinceLabel } from '@/settings/account';
@@ -30,15 +29,15 @@ type SectionsProps = {
 };
 
 /**
- * Ключ DeepSeek, тема и «Мои фото карточек»: одни и те же в поп-апе и во вкладке.
- * Ключи JustTCG общие для клуба, их добавляет админ на своей странице (src/app/pages/AdminPage.tsx).
+ * Тема, «Мои фото карточек» и «Обновления»: одни и те же в поп-апе и во вкладке.
+ * Ключей здесь нет: ключи DeepSeek и JustTCG общие для клуба, их добавляет админ на своей странице
+ * (src/app/pages/AdminPage.tsx).
  */
 export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
   const themeTitle = useId();
   const photosTitle = useId();
   const updatesTitle = useId();
 
-  const keys = <DeepseekKeyField />;
   // Версия, Extension Hub, «Проверить», «Обновить», автообновление, «Скопировать отчёт»
   const updates = <UpdatesField labelledBy={updatesTitle} compact={layout === 'popup'} />;
   const themes = <ThemePicker value={theme} onChange={onTheme} labelledBy={themeTitle} />;
@@ -48,7 +47,6 @@ export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
   if (layout === 'popup') {
     return (
       <>
-        {keys}
         <section className={styles.section}>
           <h2 id={themeTitle} className={styles.title}>
             Тема
@@ -73,9 +71,6 @@ export function SettingsSections({ layout, theme, onTheme }: SectionsProps) {
 
   return (
     <div className={styles.panel}>
-      <PageRow title="Ключ DeepSeek" text="DeepSeek распознаёт карты на фото и оценивает их состояние. Ключи для цен JustTCG общие для клуба, их добавляет админ.">
-        {keys}
-      </PageRow>
       <PageRow title="Тема" titleId={themeTitle} text="Меняется сразу и во вкладке, и в поп-апе.">
         {themes}
       </PageRow>
@@ -161,7 +156,7 @@ export function AccountSummary({ layout, user, member, onSignOut }: AccountProps
       <Button variant="link" className={styles.signOutPage} onClick={onSignOut}>
         Выйти из Binder
       </Button>
-      <p className={styles.note}>Ключи и тема останутся в этом браузере. Вход снова — через тот же Google-аккаунт Chrome.</p>
+      <p className={styles.note}>Тема останется в этом браузере. Вход снова — через тот же Google-аккаунт Chrome.</p>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { googleToken, signInWithGoogleToken } from '@/lib/auth';
+import { interactiveGoogleToken, signInWithGoogleToken } from '@/lib/auth';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { driveErrorMessage } from '@/lib/drive';
 import { startHubClient } from '@/lib/hub-worker';
@@ -11,11 +11,11 @@ import { whileBlocking } from '@/lib/update-blockers';
 
 /**
  * Интерактивный вход. Вкладке и открытому поп-апу отдаём токен: в Firebase они входят сами
- * и сразу видят результат. Если поп-ап закрылся, пока Chrome показывал окно согласия,
- * входим здесь и открываем главную вкладки.
+ * и сразу видят результат. Если поп-ап закрылся, пока браузер показывал окно согласия
+ * или входа Google, входим здесь и открываем главную вкладки.
  */
 async function handleTokenRequest(fromTab: boolean): Promise<Reply> {
-  const token = await googleToken(true);
+  const token = await interactiveGoogleToken();
   if (fromTab) return { ok: true, token };
   const popups = await browser.runtime.getContexts({ contextTypes: [browser.runtime.ContextType.POPUP] });
   if (popups.length > 0) return { ok: true, token };

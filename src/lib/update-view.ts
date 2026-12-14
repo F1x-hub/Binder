@@ -68,6 +68,10 @@ export function updateErrorText(code: string | null | undefined): string {
   return ERRORS[code] ?? `Код ошибки: ${code}.`;
 }
 
+/** Что сказать локальной сборке: обновления идут в папку хаба, а браузер грузит другую. */
+export const LOCAL_BUILD_DETAIL =
+  'Браузер загрузил Binder из папки локальной сборки, а хаб обновляет папку, которую ты подключил в нём. Чтобы обновления ставились сами, загрузи на chrome://extensions папку хаба («Загрузить распакованное»).';
+
 function status(tone: UpdateTone, title: string, detail: string | null = null, action: UpdateAction = null, actionLabel: string | null = null): UpdateStatus {
   return { tone, title, detail, action, actionLabel };
 }
@@ -140,6 +144,11 @@ export function updateStatus(state: HubState | null, now = Date.now()): UpdateSt
       break;
   }
 
+  // Локальная сборка (dev, build, zip) сама не обновляется, даже когда хаб работает: так и пишем
+  // главной строкой, а не «Стоит последняя версия» с припиской мелким шрифтом
+  if (!state.enabled)
+    return status('action', state.updateAvailable && state.latestVersion ? `Вышла версия ${state.latestVersion}` : 'Эта сборка сама не обновляется', LOCAL_BUILD_DETAIL);
+
   if (!state.connected)
     return status('action', 'Папка Binder не подключена к хабу', 'Открой Extension Hub и подключи папку, из которой Chrome загрузил Binder.');
 
@@ -152,7 +161,6 @@ export function updateStatus(state: HubState | null, now = Date.now()): UpdateSt
 
   if (state.updateAvailable && state.latestVersion) {
     const title = `Доступна версия ${state.latestVersion}`;
-    if (!state.enabled) return status('info', title, 'Локальная сборка сама не обновляется.');
     const waiting = waitingText(state);
     const detail =
       state.skippedVersion === state.latestVersion

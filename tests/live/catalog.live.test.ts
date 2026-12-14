@@ -89,20 +89,18 @@ describe('сопоставление с настоящим TCGdex', () => {
     expect(first?.cardId).toBe('SV2a-094');
   });
 
-  it('японской карты из стартового набора MBG нет в TCGdex, но она находится в Limitless', async () => {
-    expect(
-      await decision({
-        name: 'メガゲンガーex',
-        englishName: 'Mega Gengar ex',
-        number: '003',
-        total: '021',
-        setCode: 'mBG',
-        language: 'ja',
-      }),
-    ).toMatchObject({
-      status: 'ready',
-      pick: { source: 'limitless', setId: 'MBG', localId: '3', name: 'メガゲンガーex', englishName: 'Mega Gengar ex' },
+  // До декабря 2026 MBG в TCGdex не было и карта находилась только в Limitless; теперь — в TCGdex
+  it('японская карта стартового набора MBG находится (в TCGdex или в Limitless)', async () => {
+    const found = await decision({
+      name: 'メガゲンガーex',
+      englishName: 'Mega Gengar ex',
+      number: '003',
+      total: '021',
+      setCode: 'mBG',
+      language: 'ja',
     });
+    expect(found).toMatchObject({ status: 'ready', pick: { setId: 'MBG', name: 'メガゲンガーex' } });
+    expect(found.status === 'ready' && normalizeNumber(found.pick.localId)).toBe('3');
   });
 
   it('по коду сета и номеру из Limitless чужая карта не подставляется', async () => {

@@ -76,8 +76,8 @@ export async function saveClubKeys(db: Firestore, uid: string, items: ClubKey[])
   cached = { at: Date.now(), keys: Promise.resolve(clean.filter((item) => item.enabled).map((item) => item.key)) };
 }
 
-/** Ключ с маской для экрана: tcg_••••a1b2. */
+/** Ключ с маской для экрана: tcg_••••a1b2, sk-••••a1b2. */
 export function maskKey(key: string): string {
-  const prefix = /^[a-z]+_/i.exec(key)?.[0] ?? '';
+  const prefix = /^[a-z]+[_-]/i.exec(key)?.[0] ?? '';
   return `${prefix}••••${key.slice(-4)}`;
 }

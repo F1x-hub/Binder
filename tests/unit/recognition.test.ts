@@ -139,7 +139,7 @@ describe('parseBox', () => {
 
 describe('recognizeErrorMessage', () => {
   it('объясняет ошибки DeepSeek по-человечески', () => {
-    expect(recognizeErrorMessage(new RecognizeError('invalid-key'))).toContain('Ключ DeepSeek не подошёл');
+    expect(recognizeErrorMessage(new RecognizeError('invalid-key'))).toContain('Ключ DeepSeek клуба не подошёл');
     expect(recognizeErrorMessage(new RecognizeError('no-balance'))).toContain('закончились деньги');
     expect(recognizeErrorMessage(new Error('???'))).toBe('Не получилось распознать фото.');
   });

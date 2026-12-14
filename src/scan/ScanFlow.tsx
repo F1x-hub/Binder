@@ -12,7 +12,8 @@ import { displayNames } from '@/lib/names';
 import { imageFiles } from '@/lib/photo';
 import { candidateSet, printedSet, setNames } from '@/lib/set-names';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
-import { DeepseekKeyField } from '@/scan/DeepseekKeyField';
+import { openAppFromPopup } from '@/lib/tabs';
+import { ClubKeyMissing } from '@/scan/ClubKeyMissing';
 import { misreadNote, photoOnly, scanPrint, scanVersions, useScan, type Photo, type ScanItem } from '@/scan/useScan';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
@@ -65,15 +66,8 @@ export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Prop
   };
 
   let body = null;
-  if (scan.key === '') {
-    body = (
-      <EmptyState
-        title="Нужен ключ DeepSeek"
-        action={<DeepseekKeyField onReady={scan.setKey} />}
-      >
-        Карточки распознаёт модель DeepSeek. Ключ вводится один раз и хранится только в этом браузере.
-      </EmptyState>
-    );
+  if (scan.key === '' || scan.keyFailed) {
+    body = <ClubKeyMissing uid={uid} failed={scan.keyFailed} onRetry={scan.retryKey} onOpenAdmin={() => void openAppFromPopup('/admin')} />;
   } else if (scan.added !== null) {
     body = (
       <EmptyState

@@ -133,5 +133,6 @@ describe('ключи клуба', () => {
     expect(validKeyText('tcg 1a2b')).toBe(false);
     expect(validKeyText('short')).toBe(false);
     expect(maskKey('tcg_1a2b3c4d5e')).toBe('tcg_••••4d5e');
+    expect(maskKey('sk-1a2b3c4d5e')).toBe('sk-••••4d5e');
   });
 });

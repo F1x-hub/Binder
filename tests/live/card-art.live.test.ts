@@ -6,9 +6,9 @@ import { findJapaneseCard, limitlessImage } from '@/lib/limitless';
 // Обложки из сети (нужен интернет): карты из дыр TCGdex, переписанных 22 ноября 2026.
 // Кэш здесь свой, в памяти: тест каждый раз спрашивает источники заново.
 
-function finder() {
+function finder(sources = ART_SOURCES) {
   const entries = new Map<string, unknown>();
-  return createArtFinder(ART_SOURCES, {
+  return createArtFinder(sources, {
     get: async <T,>(key: string) => entries.get(key) as T | undefined,
     put: async <T,>(key: string, value: T) => {
       entries.set(key, value);
@@ -108,8 +108,10 @@ describe('поиск обложки', () => {
     expect(await search.find({ ...flygon, englishName: 'Vibrava', name: 'ビブラーバ' })).toBeNull();
   });
 
-  it('самый свежий сет M7 (нет ни в TCGdex, ни у Limitless) — официальная база; чужое имя — мимо', async () => {
-    const search = finder();
+  // Свежий сет M7 (в ноябре 2026 его не было ни в TCGdex, ни у Limitless; к декабрю Limitless его добавил,
+  // и он первый по порядку): официальная база проверяется без Limitless
+  it('свежий сет M7 — официальная база; чужое имя — мимо', async () => {
+    const search = finder(ART_SOURCES.filter((source) => source.id !== 'limitless'));
     const flygon: ArtCard = { lang: 'ja', catalog: null, set: 'M7', number: '064', total: '078', name: 'フライゴン' };
     const found = await search.find(flygon);
     expect(found?.source).toBe('official');

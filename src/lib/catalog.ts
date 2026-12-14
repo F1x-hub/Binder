@@ -247,21 +247,28 @@ async function checkStats(detected: DetectedCard, candidates: Candidate[]): Prom
       const detail = await catalog.card(candidate.cardId, candidate.lang).catch(() => null);
       candidate.hp = detail?.hp ?? null;
       if (detail?.types) candidate.types = detail.types;
-      const agree = statsAgree(detected, candidate);
-      // Другой HP — другая карта. Другой тип при том же HP — только минус к оценке: тип модель выводит из
-      // покемона, а не читает (ナックラー δ — «боевой», хотя у δ-печати PCG9-035 тип психический)
-      const otherHp = Boolean(detected.hp && candidate.hp && detected.hp !== candidate.hp);
-      if (otherHp) {
-        candidate.statMismatch = true;
-        candidate.score = Math.max(0, Math.round((candidate.score - 0.3) * 1000) / 1000);
-      } else if (agree === false) {
-        candidate.typeMismatch = true;
-        candidate.score = Math.max(0, Math.round((candidate.score - 0.1) * 1000) / 1000);
-      } else if (agree) {
-        candidate.score = Math.min(1, Math.round((candidate.score + 0.05) * 1000) / 1000);
-      }
+      applyStats(detected, candidate);
     }),
   );
+}
+
+/**
+ * HP и тип кандидата против прочитанных, один раз на кандидата. Другой HP — другая карта. Другой тип
+ * при том же HP — только минус к оценке: тип модель выводит из покемона, а не читает (ナックラー δ —
+ * «боевой», хотя у δ-печати PCG9-035 тип психический).
+ */
+function applyStats(detected: DetectedCard, candidate: Candidate): void {
+  const agree = statsAgree(detected, candidate);
+  const otherHp = Boolean(detected.hp && candidate.hp && detected.hp !== candidate.hp);
+  if (otherHp) {
+    candidate.statMismatch = true;
+    candidate.score = Math.max(0, Math.round((candidate.score - 0.3) * 1000) / 1000);
+  } else if (agree === false) {
+    candidate.typeMismatch = true;
+    candidate.score = Math.max(0, Math.round((candidate.score - 0.1) * 1000) / 1000);
+  } else if (agree) {
+    candidate.score = Math.min(1, Math.round((candidate.score + 0.05) * 1000) / 1000);
+  }
 }
 
 /**
@@ -458,13 +465,16 @@ export async function findByStats(detected: DetectedCard): Promise<Candidate[]> 
 /**
  * Карта из Limitless как кандидат. Номер совпадает по построению, код сета — если модель
  * прочитала его верно; решает имя. Чужая карта под тем же номером отбрасывается.
+ * HP и тип сверяются сразу (applyStats): поиск по имени и номеру без кода сета находит печать
+ * из любого сета, и с неверно прочитанным номером это чужая карта — ビブラーバ PCG5 065 (HP 80)
+ * с номером «063» нашлась как M7 #63 (HP 90) и была узнана сама.
  */
 function limitlessCandidate(detected: DetectedCard, card: LimitlessCard): Candidate | null {
   const verdict = nameVerdict(detected, { name: card.name, lang: 'ja', englishName: card.englishName });
   if (verdict === null || verdict < NAME_FLOOR) return null;
   const total = detected.total && /^\d+$/.test(detected.total) ? Number(normalizeNumber(detected.total)) : null;
   const sameCode = detected.setCode?.trim().toUpperCase() === card.set.toUpperCase();
-  return {
+  const candidate: Candidate = {
     cardId: `lt:${card.set}-${card.number}`,
     setId: card.set,
     name: card.name,
@@ -479,6 +489,13 @@ function limitlessCandidate(detected: DetectedCard, card: LimitlessCard): Candid
     source: 'limitless',
     score: Math.round((0.6 * verdict + 0.3 + (sameCode ? 0.1 : 0)) * 1000) / 1000,
   };
+  // Запись кэша до сверки по HP полей не знает: тогда HP «не проверен», как у карт TCGdex до checkStats
+  if (card.hp !== undefined) {
+    candidate.hp = card.hp;
+    if (card.type) candidate.types = [card.type];
+    applyStats(detected, candidate);
+  }
+  return candidate;
 }
 
 /**

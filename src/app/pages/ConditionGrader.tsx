@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { CONDITION_LABELS, type Condition } from '@/lib/collection';
-import { loadDeepseekKey, recognizeErrorMessage } from '@/lib/deepseek';
+import { noteDeepseekFailure } from '@/lib/club-deepseek';
+import { recognizeErrorMessage } from '@/lib/deepseek';
 import { PHOTO_KINDS, PHOTO_SLOTS, gradeCondition, type Grade, type PhotoKind } from '@/lib/grading';
 import { PhotoError, imageFiles, preparePhoto } from '@/lib/photo';
+import { useClubDeepseekKey } from '@/lib/useClubDeepseekKey';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { Button } from '@/ui/Button';
 import { cx } from '@/ui/cx';
@@ -35,7 +37,8 @@ export function ConditionGrader({ open, name, current, onClose, onSave }: Props)
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [photos, setPhotos] = useState<Partial<Record<PhotoKind, string>>>({});
-  const [key, setKey] = useState<string | null>(null);
+  // Ключ DeepSeek клуба читается, только пока окно открыто
+  const { key, failed: keyFailed, retry: retryKey } = useClubDeepseekKey(open);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [grade, setGrade] = useState<Grade | null>(null);
@@ -47,7 +50,6 @@ export function ConditionGrader({ open, name, current, onClose, onSave }: Props)
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      void loadDeepseekKey().then(setKey);
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
@@ -88,6 +90,7 @@ export function ConditionGrader({ open, name, current, onClose, onSave }: Props)
       if (!result) setError('ИИ не смог оценить карту по этим фото. Сними её ярче и крупнее, без рукава.');
       setGrade(result);
     } catch (failure) {
+      noteDeepseekFailure(failure);
       setError(recognizeErrorMessage(failure));
     } finally {
       setBusy(false);
@@ -136,7 +139,15 @@ export function ConditionGrader({ open, name, current, onClose, onSave }: Props)
         ))}
       </div>
 
-      {key === '' && <p className={styles.problem}>Нужен ключ DeepSeek: введи его в настройках расширения.</p>}
+      {key === '' && <p className={styles.problem}>Ключ DeepSeek клуба не добавлен: его добавляет админ на странице «Админ».</p>}
+      {keyFailed && (
+        <p className={styles.problem}>
+          Не удалось получить ключ DeepSeek клуба. Проверь интернет.{' '}
+          <Button variant="link" onClick={retryKey}>
+            Попробовать снова
+          </Button>
+        </p>
+      )}
       {error && (
         <p role="alert" className={styles.problem}>
           {error}

@@ -343,6 +343,28 @@
   }
 }
 
+/* Ключ DeepSeek: одно поле и кнопка */
+.addForm.singleForm {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+@media (width < 760px) {
+  .addForm.singleForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Ключ DeepSeek клуба: ключ с проверкой слева, действия справа */
+.clubKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 0;
+  border-block: var(--border) solid var(--line);
+}
+
 .addButton {
   width: auto;
   height: 46px;

@@ -6,7 +6,7 @@ rules_version = '2';
 // создаётся одной пакетной записью, правила сверяют обе половины через get/getAfter.
 // Роль участника — поле role в members/{uid}: 'admin' или 'user', без поля — обычный участник.
 // Первого админа ставят в консоли Firebase, дальше роли других участников меняет админ.
-// Админ меняет ключи JustTCG клуба (config/justtcg), роли и счётчик приглашений участников
+// Админ меняет ключи JustTCG (config/justtcg) и ключ DeepSeek (config/deepseek) клуба, роли и счётчик приглашений участников
 // и может убрать участника из клуба.
 // Тесты: tests/rules (npm run test:rules).
 
@@ -285,14 +285,27 @@ service cloud.firestore {
       }
     }
 
-    // Настройки клуба. Пока одна: config/justtcg — ключи JustTCG, общие для всех участников.
-    // Читают все участники (запросы к JustTCG идут из их браузеров), меняет только админ.
-    // Ключи по порядку: запросы идут с первого включённого ключа, у которого не кончился лимит.
+    // Настройки клуба, общие для всех участников: config/justtcg — ключи JustTCG,
+    // config/deepseek — ключ DeepSeek для сканера и оценки состояния.
+    // Читают все участники (запросы идут из их браузеров), меняет только админ.
+    // Ключи JustTCG по порядку: запросы идут с первого включённого ключа, у которого не кончился лимит.
     match /config/{name} {
-      allow get: if isMember() && name == 'justtcg';
+      allow get: if isMember() && name in ['justtcg', 'deepseek'];
       allow list: if false;
-      allow create, update: if isAdmin() && name == 'justtcg' && validJusttcgConfig(request.resource.data);
+      allow create, update: if isAdmin()
+        && ((name == 'justtcg' && validJusttcgConfig(request.resource.data))
+          || (name == 'deepseek' && validDeepseekConfig(request.resource.data)));
       allow delete: if isAdmin();
+
+      // Один ключ, тот же шаблон, что validDeepseekKeyText в src/lib/club-deepseek.ts
+      function validDeepseekConfig(data) {
+        return data.keys().hasOnly(['key', 'updatedAt', 'updatedBy'])
+          && data.keys().hasAll(['key', 'updatedAt', 'updatedBy'])
+          && data.updatedAt == request.time
+          && data.updatedBy == request.auth.uid
+          && data.key is string
+          && data.key.matches('^[A-Za-z0-9_-]{8,200}$');
+      }
 
       // До 10 ключей (MAX_CLUB_KEYS в src/lib/club-keys.ts). Циклов в правилах нет,
       // поэтому каждый из десяти элементов проверяется отдельно.

@@ -19,9 +19,10 @@ import {
   type PrintedCard,
   type Variant,
 } from '@/lib/collection';
+import { noteDeepseekFailure } from '@/lib/club-deepseek';
 import { binderDb } from '@/lib/db';
+import { useClubDeepseekKey } from '@/lib/useClubDeepseekKey';
 import {
-  loadDeepseekKey,
   mergePasses,
   readEdition,
   recognizeCards,
@@ -449,8 +450,9 @@ export async function comparePhoto(
 }
 
 export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
-  /** null — ещё не прочитан из хранилища, пустая строка — ключа нет */
-  const [key, setKey] = useState<string | null>(null);
+  /** Ключ DeepSeek клуба: null — читается, '' — админ его не добавил */
+  const clubKey = useClubDeepseekKey();
+  const key = clubKey.key;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [items, setItems] = useState<ScanItem[]>([]);
   const [adding, setAdding] = useState(false);
@@ -466,10 +468,6 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
   photosNow.current = photos;
   /** Поиски метки первого издания по картам: «Добавить» ждёт те, что ещё идут */
   const editions = useRef(new Map<string, Promise<void>>());
-
-  useEffect(() => {
-    void loadDeepseekKey().then(setKey);
-  }, []);
 
   const updateItem = useCallback((id: string, patch: (item: ScanItem) => Partial<ScanItem>) => {
     const apply = (list: ScanItem[]) => list.map((item) => (item.id === id ? { ...item, ...patch(item) } : item));
@@ -685,6 +683,7 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
         }
         updatePhoto(photo.id, { status: 'done' });
       } catch (failure) {
+        noteDeepseekFailure(failure);
         const message = failure instanceof PhotoError ? failure.message : recognizeErrorMessage(failure);
         updatePhoto(photo.id, { status: 'failed', message });
       } finally {
@@ -819,7 +818,9 @@ export function useScan(uid: string, owned: ReadonlyMap<string, OwnedCard>) {
 
   return {
     key,
-    setKey,
+    /** Ключ клуба не прочитался (нет связи) и перечитать его */
+    keyFailed: clubKey.failed,
+    retryKey: clubKey.retry,
     photos,
     /** Все карты по порядку распознавания, с пропущенными: вкладка показывает их списком */
     items,

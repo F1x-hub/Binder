@@ -24,7 +24,7 @@ const LABELS: Record<BlockerId, string> = {
   profile: 'профиль изменён и не сохранён',
   showcase: 'витрина изменена и не сохранена',
   battle: 'идёт партия',
-  'admin-key': 'в форме ключа JustTCG есть несохранённый текст',
+  'admin-key': 'в форме ключа на странице «Админ» есть несохранённый текст',
   'sign-in': 'идёт вход через Google',
   'drive-upload': 'фото загружаются в Google Drive',
   'unsaved-writes': 'изменения ещё не записаны в облако',
