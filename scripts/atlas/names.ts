@@ -20,8 +20,7 @@ function tableOf(lang: string): SpeciesName[] {
   let table = tables.get(lang);
   if (!table) {
     const seen = new Set<string>();
-    table = species()
-      .byLanguage(LANGUAGES[lang] ?? [9])
+    table = species()(LANGUAGES[lang] ?? [9])
       .map(({ dex, name }) => speciesName(dex, name, lang))
       .filter((item) => item.plain && !seen.has(`${item.dex}|${item.plain}`) && seen.add(`${item.dex}|${item.plain}`));
     tables.set(lang, table);
@@ -71,10 +70,10 @@ export function speciesIn(name: string, lang: string): Array<{ dex: number; at: 
 }
 
 export const dexOf = (name: string, lang: string): number[] => speciesIn(name, lang).map((hit) => hit.dex);
-export const englishSpecies = (dex: number): string | null => species().english.get(dex) ?? null;
 export function speciesNameIn(dex: number, lang: string): string | null {
   return tableOf(lang).find((item) => item.dex === dex)?.name ?? null;
 }
+export const englishSpecies = (dex: number): string | null => speciesNameIn(dex, 'en');
 
 /** Английское имя с тем видом, который назван в напечатанном: ガラガラ у Limitless местами «Cubone». null — вид и так тот. */
 export function withSpeciesOf(name: string, lang: string, english: string): string | null {

@@ -283,17 +283,12 @@ export function readLimitlessEnglish(): Array<{ code: string; scans: LimitlessSc
 }
 
 /** Имена видов по номеру в покедексе. Языки: 1 и 11 — кана, 3 — корейский, 4 и 12 — китайский, 9 — английский. */
-export function readSpecies(): { english: Map<number, string>; byLanguage: (ids: readonly number[]) => Array<{ dex: number; name: string }> } {
+export function readSpecies(): (ids: readonly number[]) => Array<{ dex: number; name: string }> {
   // «Farfetch’d»: на картах и в остальных базах апостроф прямой
   const rows = readFileSync(path('species/pokemon_species_names.csv'), 'utf8').replaceAll('’', "'").split(/\r?\n/).slice(1).map((line) => line.split(','));
-  const english = new Map<number, string>();
-  for (const [dex, language, name] of rows) if (language === '9' && name) english.set(Number(dex), name);
-  return {
-    english,
-    byLanguage: (ids) =>
-      rows
-        .filter(([, language, name]) => name && ids.includes(Number(language)))
-        .map(([dex, , name]) => ({ dex: Number(dex), name: name!.normalize('NFKC') }))
-        .sort((a, b) => b.name.length - a.name.length || a.dex - b.dex),
-  };
+  return (ids) =>
+    rows
+      .filter(([, language, name]) => name && ids.includes(Number(language)))
+      .map(([dex, , name]) => ({ dex: Number(dex), name: name!.normalize('NFKC') }))
+      .sort((a, b) => b.name.length - a.name.length || a.dex - b.dex);
 }
