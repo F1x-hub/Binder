@@ -1,30 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { limitlessImage } from '@/lib/limitless';
-import { limitlessChecklist, limitlessSetCards } from '@/lib/limitless-set';
+import { limitlessSet, limitlessSets } from '@/lib/limitless-set';
 
-/**
- * Список японского сета вне TCGdex из Limitless для разворота биндера: npm run test:live.
- * Стартовый набор MBG (MEGA Starter Set Mega Gengar ex): 21 карта по счёту на картах и 22-я сверх него.
- * Два запроса к страницам сета и один HEAD к скану на CDN.
- */
-describe('сет вне TCGdex из Limitless', () => {
-  it('MBG: все номера по порядку, японские и английские имена, скан на CDN', async () => {
-    const cards = await limitlessSetCards('MBG');
-    expect(cards).not.toBeNull();
-    const numbers = cards!.map((card) => Number(card.number));
-    expect(numbers.slice(0, 21)).toEqual(Array.from({ length: 21 }, (_, index) => index + 1));
-    const gengar = cards!.find((card) => card.number === '3');
-    expect(gengar).toEqual({ set: 'MBG', number: '3', name: 'メガゲンガーex', englishName: 'Mega Gengar ex' });
-    expect(cards!.find((card) => card.number === '1')?.englishName).toBe('Gastly');
+describe('сеты Limitless на настоящем сайте', () => {
+  it('в общем списке — коды, даты и число карт', async () => {
+    const sets = await limitlessSets();
+    expect(sets.length).toBeGreaterThan(260);
+    expect(sets.find((set) => set.code === 'SV2a')).toEqual({ code: 'SV2a', english: expect.stringMatching(/151/), date: '2023-06-16', count: 210 });
+  });
 
-    const [first] = limitlessChecklist(cards!);
-    const image = limitlessImage(first!.limitless!, 'SM');
-    expect(image).toBe('https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/MBG/MBG_1_R_JP_SM.png');
-    const response = await fetch(image!, { method: 'HEAD' });
-    expect(response.ok).toBe(true);
-  }, 30_000);
+  it('стартовый набор MBG целиком: номера, японские и английские имена, вид', async () => {
+    const set = await limitlessSet('MBG');
+    expect(set?.cards.length).toBeGreaterThanOrEqual(21);
+    expect(set?.cards.find((card) => card.number === '3')).toMatchObject({ name: 'メガゲンガーex', englishName: 'Mega Gengar ex', type: 'Darkness', stage: 'Stage 2' });
+  });
 
-  it('несуществующий сет — null', async () => {
-    expect(await limitlessSetCards('ZZQ9')).toBeNull();
-  }, 30_000);
+  it('сета нет — null', async () => {
+    expect(await limitlessSet('ZZZ9')).toBeNull();
+  });
 });

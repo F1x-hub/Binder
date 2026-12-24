@@ -16,7 +16,9 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-binder \"vitest run --config vitest.rules.config.ts\"",
     "test:live": "vitest run --config vitest.live.config.ts",
     "prices:build": "vite build --config scripts/vite.config.ts",
-    "prices:refresh": "npm run prices:build && node .output/scripts/refresh-prices.mjs"
+    "prices:refresh": "npm run prices:build && node .output/scripts/refresh-prices.mjs",
+    "atlas:sources": "node scripts/atlas/sources.mjs .output/atlas-src",
+    "atlas:build": "vite build --config scripts/atlas/vite.config.ts && node .output/atlas/build.mjs .output/atlas-src --log"
   },
   "dependencies": {
     "@fontsource/onest": "5.3.1",

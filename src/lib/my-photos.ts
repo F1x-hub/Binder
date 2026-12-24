@@ -62,7 +62,8 @@ function changed() {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void) {
+/** Своё фото появилось, сменилось или его выбрали вместо скана. */
+export function watchMyPhotos(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -74,7 +75,7 @@ export function prefersPhoto(url: string | null | undefined): boolean {
 
 /** То же, но перерисовывает компонент, когда выбор поменяли (на странице карточки). */
 export function usePrefersPhoto(url: string | null | undefined): boolean {
-  useSyncExternalStore(subscribe, () => version);
+  useSyncExternalStore(watchMyPhotos, () => version);
   return prefersPhoto(url);
 }
 
@@ -97,6 +98,20 @@ function urlOf(docId: string, photo: LocalPhoto): string {
   choices.set(url, photo.show);
   changed();
   return url;
+}
+
+/** Адрес своего фото, если оно уже прочитано из браузера. */
+export function photoUrl(docId: string): string | null {
+  return urls.get(docId)?.url ?? null;
+}
+
+function forgetUrl(docId: string) {
+  const known = urls.get(docId);
+  if (!known) return;
+  URL.revokeObjectURL(known.url);
+  choices.delete(known.url);
+  urls.delete(docId);
+  changed();
 }
 
 /* ---------- Сверка с Drive ---------- */
@@ -157,57 +172,50 @@ async function patchIndex(change: (photos: DrivePhoto[]) => DrivePhoto[]): Promi
   if (known) await cachePut(INDEX_KEY, change(known));
 }
 
+async function localPhotos(docIds: string[]): Promise<Map<string, LocalPhoto>> {
+  const stored = await storeGetMany<LocalPhoto>('thumbs', docIds.map(localKey)).catch(() => new Map<string, LocalPhoto>());
+  return new Map([...stored].map(([key, photo]) => [key.slice(localKey('').length), photo]));
+}
+
+/** Свои фото этих карт, которые уже есть в браузере: без сети, адреса — у photoUrl. */
+export async function readMyPhotos(docIds: string[]): Promise<void> {
+  for (const [docId, photo] of await localPhotos(docIds)) urlOf(docId, photo);
+}
+
 /**
- * Свои фото для этих карт: адреса картинок по ID документа. Из браузера сразу; если Drive
- * включён — сверка со списком в Drive (новое и заменённое докачивается) и отправка того,
- * что ещё не ушло. Без Drive, без связи или без согласия — только то, что уже есть в браузере.
+ * Если Drive включён — сверка своих фото со списком в Drive (новое и заменённое докачивается) и отправка
+ * того, что ещё не ушло. Экран её не ждёт: фото появляются по мере готовности. Без Drive, без связи
+ * или без согласия остаётся то, что уже есть в браузере.
  */
-export async function loadMyPhotos(docIds: string[]): Promise<Map<string, string>> {
-  const keys = docIds.map(localKey);
-  const stored = await storeGetMany<LocalPhoto>('thumbs', keys).catch(() => new Map<string, LocalPhoto>());
-  const local = new Map<string, LocalPhoto>();
-  for (const docId of docIds) {
-    const photo = stored.get(localKey(docId));
-    if (photo) local.set(docId, photo);
-  }
-
-  if ((await loadPhotoStore().catch(() => 'none')) === 'drive') {
-    void flushPending();
-    try {
-      const index = await driveIndex();
-      const { download, drop } = planSync(docIds, local, index);
-      for (const docId of drop) {
-        local.delete(docId);
-        await storeDelete('thumbs', localKey(docId)).catch(() => undefined);
-      }
-      const drive = client();
-      await mapLimit(download, 4, async (there) => {
-        try {
-          const blob = await drive.download(there.id);
-          const photo: LocalPhoto = { blob, id: there.id, modified: there.modified, show: there.show };
-          local.set(there.docId, photo);
-          await storePut('thumbs', localKey(there.docId), photo).catch(() => undefined);
-        } catch {
-          // Не скачалось — покажем, что есть
-        }
-      });
-      // Выбор «скан / моё фото» могли поменять в другом браузере, не трогая картинку
-      for (const there of index) {
-        const mine = local.get(there.docId);
-        if (mine && sameFile(mine, there) && mine.show !== there.show) {
-          const photo = { ...mine, show: there.show };
-          local.set(there.docId, photo);
-          await storePut('thumbs', localKey(there.docId), photo).catch(() => undefined);
-        }
-      }
-    } catch {
-      // Drive недоступен или согласия нет: копий в браузере достаточно
+export async function syncMyPhotos(docIds: string[]): Promise<void> {
+  if ((await loadPhotoStore().catch(() => 'none')) !== 'drive') return;
+  void flushPending();
+  try {
+    const [local, index] = await Promise.all([localPhotos(docIds), driveIndex()]);
+    const { download, drop } = planSync(docIds, local, index);
+    for (const docId of drop) {
+      local.delete(docId);
+      forgetUrl(docId);
+      await storeDelete('thumbs', localKey(docId)).catch(() => undefined);
     }
+    const save = async (docId: string, photo: LocalPhoto) => {
+      urlOf(docId, photo);
+      await storePut('thumbs', localKey(docId), photo).catch(() => undefined);
+    };
+    const drive = client();
+    await mapLimit(download, 4, async (there) => {
+      const blob = await drive.download(there.id).catch(() => null);
+      // Не скачалось — остаётся, что есть
+      if (blob) await save(there.docId, { blob, id: there.id, modified: there.modified, show: there.show });
+    });
+    // Выбор «скан / моё фото» могли поменять в другом браузере, не трогая картинку
+    for (const there of index) {
+      const mine = local.get(there.docId);
+      if (mine && sameFile(mine, there) && mine.show !== there.show) await save(there.docId, { ...mine, show: there.show });
+    }
+  } catch {
+    // Drive недоступен или согласия нет: копий в браузере достаточно
   }
-
-  const result = new Map<string, string>();
-  for (const [docId, photo] of local) result.set(docId, urlOf(docId, photo));
-  return result;
 }
 
 /* ---------- Отправка в Drive ---------- */
@@ -286,7 +294,9 @@ export async function queuePhotos(photos: Array<{ docId: string; dataUrl: string
     const blob = await (await fetch(dataUrl)).blob();
     // id остаётся: новое фото той же карты заменит файл в Drive, а не ляжет рядом
     const id = existing.get(localKey(docId))?.id ?? null;
-    await storePut<LocalPhoto>('thumbs', localKey(docId), { blob, id, modified: '', show });
+    const photo: LocalPhoto = { blob, id, modified: '', show };
+    await storePut('thumbs', localKey(docId), photo);
+    urlOf(docId, photo);
   }
   await setPending(withPending(await pendingList(), photos.map((photo) => photo.docId)));
   void flushPending();
@@ -317,13 +327,7 @@ export async function removeMyPhoto(docId: string): Promise<void> {
   const photo = (await storeGetMany<LocalPhoto>('thumbs', [localKey(docId)])).get(localKey(docId));
   await storeDelete('thumbs', localKey(docId));
   await setPending((await pendingList()).filter((item) => item !== docId));
-  const known = urls.get(docId);
-  if (known) {
-    URL.revokeObjectURL(known.url);
-    choices.delete(known.url);
-    urls.delete(docId);
-    changed();
-  }
+  forgetUrl(docId);
   if (!photo?.id || (await loadPhotoStore()) !== 'drive') return;
   const id = photo.id;
   await client()

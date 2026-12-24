@@ -16,6 +16,8 @@ export type SetRef = {
   /** Имя сета в каталоге, а у карты вне базы — напечатанный код */
   setName: string;
   printed?: { setCode: string | null } | null;
+  /** Сет из списка всех карт, «ko:MEGA-MG»: код с карты бывает и у двух сетов («MG») */
+  group?: string;
   /** Английское имя нового сета из сети */
   setEnglish?: string | null;
 };
@@ -60,10 +62,11 @@ function nameByCode(lang: CardLanguage, raw: string): string | null {
   }
 }
 
-/** Код, по которому искать: у карты каталога — ID сета, у карты вне базы — напечатанный код. */
+/** Код, по которому искать: у карты каталога и карты из списка — ID сета, у остальных — напечатанный код. */
 export function setCodeOfRef(ref: SetRef): { lang: CardLanguage; code: string } | null {
   if (ref.catalog) return ref.catalog === 'en' ? null : { lang: ref.catalog, code: ref.setId };
-  return ref.printed?.setCode ? { lang: ref.lang, code: ref.printed.setCode } : null;
+  const code = ref.group?.slice(ref.group.indexOf(':') + 1) ?? ref.printed?.setCode;
+  return code ? { lang: ref.lang, code } : null;
 }
 
 /** Английское имя сета из таблицы; null — в таблице его нет (или сет и так английский). */
@@ -105,17 +108,21 @@ export function setSearchNames(ref: SetRef): string[] {
   return [...new Set([primary, secondary, ref.setName, ref.setId, ref.printed?.setCode])].filter((name): name is string => Boolean(name));
 }
 
-/** Сет варианта сканера: карты Limitless и Pokémon Asia называют сет кодом, у TCGplayer имя уже английское. */
+/**
+ * Сет варианта сканера: карты Limitless и Pokémon Asia называют сет кодом, у TCGplayer имя уже английское.
+ * Сеты карт из списка (list) — те же, что в каталоге: ID и имя у них оттуда.
+ */
 export function candidateSet(candidate: {
-  source: 'tcgdex' | 'limitless' | 'asia' | 'tcgplayer';
+  source: 'tcgdex' | 'limitless' | 'asia' | 'tcgplayer' | 'list';
   lang: TcgdexLanguage;
   setId: string;
   setName: string;
+  setEnglish?: string | null;
 }): SetRef {
-  const { source, lang, setId, setName } = candidate;
-  if (source === 'tcgdex') return { catalog: lang, lang, setId, setName };
+  const { source, lang, setId, setName, setEnglish = null } = candidate;
+  if (source === 'tcgdex' || source === 'list') return { catalog: lang, lang, setId, setName, setEnglish };
   if (source === 'tcgplayer') return { catalog: 'en', lang, setId, setName };
-  return { catalog: null, lang, setId, setName, printed: { setCode: setId || null } };
+  return { catalog: null, lang, setId, setName, setEnglish, printed: { setCode: setId || null } };
 }
 
 /** Сет карты, которую добавят как напечатана: известен только код с карты. */

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCardPrice } from '@/lib/format';
-import { energyName, inDollars, priceCardOfView, productForVersion, withFound } from '@/lib/price-finder';
+import { energyName, findPrice, groupPrice, inDollars, priceCardOfView, productForVersion, withFound } from '@/lib/price-finder';
 import { isMarketPrice } from '@/lib/price-refresh';
 import { matchingOffers, parseHareruya2Prices, parseYuyutei } from '@/lib/shop-prices';
 import { mechanicOf, parseSpecies } from '@/lib/species-names';
@@ -191,5 +191,52 @@ describe('что ищется', () => {
       printedTotal: 197, setName: 'Obsidian Flames', approximate: true, limitless: null, variant: 'holo',
     } as const;
     expect(priceCardOfView(view)).toMatchObject({ lang: 'en', cardId: 'sv03-125', number: '125' });
+  });
+});
+
+describe('цена по товару из списка карт', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (results: unknown[]) => vi.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => ({ results }) }));
+  const row = (productId: number, subTypeName: string, marketPrice: number | null) => ({ productId, subTypeName, marketPrice, midPrice: null, lowPrice: 1 });
+  const wanted = { lang: 'ja' as const, catalog: 'ja' as const, cardId: 'PCG5-065', set: 'PCG5', number: '065', name: 'ビブラーバ', englishName: 'Vibrava' };
+
+  it('один запрос на все карты сета, у издания — своя цена', async () => {
+    const fetch = answer([row(1, '1st Edition', 9), row(1, 'Unlimited', 4), row(2, 'Holofoil', 30)]);
+    vi.stubGlobal('fetch', fetch);
+    const product = { productId: 1, groupId: 990001, category: 85 as const };
+    const [first, unlimited, other] = await Promise.all([
+      groupPrice({ ...wanted, ...product, version: 'first' }),
+      groupPrice({ ...wanted, ...product, version: 'unlimited' }),
+      groupPrice({ ...wanted, ...product, productId: 2, variant: 'holo' }),
+    ]);
+    expect([first?.usd, unlimited?.usd, other?.usd]).toEqual([9, 4, 30]);
+    expect(first).toMatchObject({ kind: 'market', productId: 1 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![0]).toBe('https://tcgcsv.com/tcgplayer/85/990001/prices');
+  });
+
+  it('у корейской карты это цена японской пары, и так и написано', async () => {
+    vi.stubGlobal('fetch', answer([row(1, 'Normal', 9)]));
+    const found = await groupPrice({ ...wanted, lang: 'ko', catalog: 'ko', productId: 1, groupId: 990002, category: 85 });
+    expect(found).toMatchObject({ usd: 9, kind: 'pair', note: 'цена японской карты (TCGplayer, рыночная цена)' });
+  });
+
+  it('у карты для КНР — цена японской печати с тем же рисунком, а нет продаж — её предложение, а не похожая карта', async () => {
+    const card = {
+      lang: 'zh-cn', catalog: 'zh-cn', cardId: '30thSCZSLH-028', set: '30thSCZSLH', number: '028', name: '太阳伊布ex', englishName: 'Espeon ex', productId: 7, category: 85,
+    } as const;
+    vi.stubGlobal('fetch', answer([row(7, 'Holofoil', 34.6)]));
+    expect(await groupPrice({ ...card, groupId: 990004 })).toMatchObject({ usd: 34.6, kind: 'pair', note: 'цена японской карты (TCGplayer, рыночная цена)', productId: 7 });
+    const fetch = answer([row(7, 'Holofoil', null)]);
+    vi.stubGlobal('fetch', fetch);
+    expect(await findPrice({ ...card, groupId: 990005 })).toMatchObject({ usd: 1, kind: 'pair', productId: 7 });
+    expect(fetch.mock.calls.map(([url]) => new URL(url).host)).toEqual(['tcgcsv.com', 'infinite-api.tcgplayer.com']);
+  });
+
+  it('нет рыночной цены, товара или версия — отдельный товар (узор): решает обычный поиск', async () => {
+    vi.stubGlobal('fetch', answer([row(1, 'Normal', null)]));
+    expect(await groupPrice({ ...wanted, productId: 1, groupId: 990003, category: 85 })).toBeNull();
+    expect(await groupPrice(wanted)).toBeNull();
+    expect(await groupPrice({ ...wanted, productId: 1, groupId: 990003, category: 85, version: 'masterball' })).toBeNull();
   });
 });

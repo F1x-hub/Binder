@@ -11,10 +11,11 @@ import {
   type Ref,
 } from 'react';
 import { useLocation } from 'wouter';
-import { cardHref, nameLang, namesOf, numberLabel } from '@/app/pages/library/AlbumCard';
+import { searchInCatalog } from '@/app/pages/catalog/catalog-state';
+import { cardHref, nameLang, namesOf } from '@/app/pages/library/AlbumCard';
 import { searchInLibrary } from '@/app/pages/library/useLibraryState';
 import { useAuth } from '@/lib/auth-state';
-import { viewArt } from '@/lib/card-art';
+import { viewNumber } from '@/lib/card-number';
 import { CollectionProvider, useOwned } from '@/lib/collection-state';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { joinedLabel, type ClubMember } from '@/lib/friends';
@@ -30,9 +31,9 @@ import {
 import { LANGUAGE_LABELS } from '@/lib/languages';
 import { MembershipProvider, useMembership } from '@/lib/membership-state';
 import { useCardViews, type CardView } from '@/lib/useCardViews';
-import { useClubMembers } from '@/lib/useClubMembers';
+import { useClubMembers } from '@/lib/useClub';
 import { Avatar } from '@/ui/Avatar';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { cx } from '@/ui/cx';
 import { AlbumIcon, SearchIcon } from '@/ui/Icons';
 import { SetName } from '@/ui/SetName';
@@ -41,7 +42,7 @@ import styles from './HeaderSearch.module.css';
 const PLACEHOLDER = 'Поиск карточек и друзей';
 
 /**
- * Поиск в шапке вкладки: подсказки по своему альбому и по участникам клуба.
+ * Поиск в шапке вкладки: подсказки по своему альбому и по участникам клуба, а последней — поиск по всем картам.
  * Поле — combobox по шаблону WAI-ARIA: фокус всегда в поле, выбранную подсказку называет
  * aria-activedescendant. Список — popover="manual" у поля (anchor positioning): открывает
  * и закрывает его свой код, потому что «auto» закрывался бы от щелчка в само поле.
@@ -110,22 +111,23 @@ function SearchBox({
   const { cards, ready } = useOwned();
   // Цены поиску не нужны: их грузят страницы альбома
   const views = useCardViews(cards, ready, { prices: false });
-  // Участники читаются при фокусе в поле, из памяти, если список свежий (src/lib/useClubMembers.ts)
-  const membersState = useClubMembers(member && focused);
+  // Участники читаются при фокусе в поле, из памяти, если список свежий (src/lib/useClub.ts)
+  const club = useClubMembers({ enabled: member && focused });
 
   const trimmed = query.trim();
   const cardResult = useMemo(() => (views ? cardSuggestions(views, trimmed) : { cards: [], total: 0 }), [views, trimmed]);
   const memberResult = useMemo(
     () =>
-      membersState.status === 'ready' ? memberSuggestions(membersState.members, trimmed, { self: uid }) : { members: [], total: 0 },
-    [membersState, trimmed, uid],
+      club.status === 'ready' ? memberSuggestions(club.value, trimmed, { self: uid }) : { members: [], total: 0 },
+    [club, trimmed, uid],
   );
   const items = useMemo(() => suggestionItems(cardResult, memberResult), [cardResult, memberResult]);
   const current = activeIndex < items.length ? activeIndex : -1;
   const open = member && focused && !dismissed && trimmed !== '';
   const albumLoading = !views;
-  const membersLoading = membersState.status === 'idle' || membersState.status === 'loading';
-  const searching = items.length === 0 && (albumLoading || membersLoading);
+  const membersLoading = club.status === 'loading';
+  const found = cardResult.total + memberResult.total;
+  const searching = found === 0 && (albumLoading || membersLoading);
 
   useEffect(() => {
     const popover = popoverRef.current;
@@ -169,8 +171,16 @@ function SearchBox({
     reset();
   };
 
+  const showInCatalog = () => {
+    if (!trimmed) return;
+    searchInCatalog(trimmed);
+    navigate('/catalog');
+    reset();
+  };
+
   const choose = (item: Item) => {
     if (item.kind === 'all') return showInAlbum();
+    if (item.kind === 'catalog') return showInCatalog();
     navigate(item.kind === 'card' ? cardHref(item.card) : `/u/${encodeURIComponent(item.member.uid)}`);
     reset();
   };
@@ -191,7 +201,8 @@ function SearchBox({
         event.preventDefault();
         const item = open && current >= 0 ? items[current] : undefined;
         if (item) choose(item);
-        else if (member) showInAlbum();
+        // Пока альбом не пришёл, неизвестно, есть ли в нём такая карта: он сам предложит поискать среди всех
+        else if (member) (cardResult.total > 0 || albumLoading ? showInAlbum : showInCatalog)();
         return;
       }
       case 'Escape': {
@@ -222,7 +233,7 @@ function SearchBox({
     },
   });
 
-  const cardItems = items.flatMap((item, index) => (item.kind !== 'member' ? [{ item, index }] : []));
+  const cardItems = items.flatMap((item, index) => (item.kind === 'card' || item.kind === 'all' ? [{ item, index }] : []));
   const memberItems = items.flatMap((item, index) => (item.kind === 'member' ? [{ item, index }] : []));
 
   return (
@@ -235,7 +246,7 @@ function SearchBox({
         showKey={!focused && !query}
         inputProps={{
           role: 'combobox',
-          'aria-expanded': open && items.length > 0,
+          'aria-expanded': open,
           'aria-controls': listboxId,
           'aria-autocomplete': 'list',
           'aria-activedescendant': open && current >= 0 ? `${baseId}-${current}` : undefined,
@@ -265,13 +276,16 @@ function SearchBox({
         className={styles.popover}
         onMouseDown={(event: MouseEvent) => event.preventDefault()}
       >
-        <div
-          role="listbox"
-          id={listboxId}
-          aria-label="Подсказки поиска"
-          className={cx(styles.listbox, byKeyboard && styles.keyboard)}
-          hidden={items.length === 0}
-        >
+        {found === 0 && (
+          <p className={styles.note}>
+            {searching
+              ? 'Ищу…'
+              : ready && cards.length === 0
+                ? 'В альбоме пока нет карточек, а участника с таким именем в клубе нет.'
+                : 'В альбоме и среди участников клуба ничего не нашлось.'}
+          </p>
+        )}
+        <div role="listbox" id={listboxId} aria-label="Подсказки поиска" className={cx(styles.listbox, byKeyboard && styles.keyboard)}>
           {cardItems.length > 0 && (
             <Group id={`${baseId}-cards`} title="Карточки в альбоме">
               {cardItems.map(({ item, index }) =>
@@ -285,7 +299,7 @@ function SearchBox({
                     <span className={styles.text}>
                       <span className={styles.name}>Показать все в альбоме</span>
                       <span className={styles.meta}>
-                        {item.kind === 'all' ? `Нашлось ${countLabel(item.total, CARD_FORMS)}` : ''}
+                        {item.kind === 'all' ? `Нашлось: ${countLabel(item.total, CARD_FORMS)}` : ''}
                       </span>
                     </span>
                   </div>
@@ -300,30 +314,27 @@ function SearchBox({
               )}
             </Group>
           )}
+          <Group id={`${baseId}-catalog`} title="Каталог">
+            <div {...optionProps(items.at(-1)!, items.length - 1)}>
+              <span className={styles.allIcon} aria-hidden="true">
+                <SearchIcon size={20} />
+              </span>
+              <span className={styles.text}>
+                <span className={styles.name}>Искать «{trimmed}» среди всех карт</span>
+                <span className={styles.meta}>И тех, которых в альбоме нет</span>
+              </span>
+            </div>
+          </Group>
         </div>
 
-        {items.length === 0 &&
-          (searching ? (
-            <p className={styles.note}>Ищу…</p>
-          ) : (
-            <div className={styles.empty}>
-              <p className={styles.emptyTitle}>Ничего не нашлось</p>
-              <p className={styles.note}>
-                {ready && cards.length === 0
-                  ? 'В альбоме пока нет карточек, поэтому ищутся только участники клуба.'
-                  : 'Поиск идёт по имени, номеру и сету карточек твоего альбома и по именам участников клуба.'}
-              </p>
-            </div>
-          ))}
-
-        {items.length > 0 && albumLoading && <p className={styles.note}>Альбом ещё загружается…</p>}
-        {items.length > 0 && membersLoading && <p className={styles.note}>Загружаю участников клуба…</p>}
-        {membersState.status === 'error' && (
+        {found > 0 && albumLoading && <p className={styles.note}>Альбом ещё загружается…</p>}
+        {found > 0 && membersLoading && <p className={styles.note}>Загружаю участников клуба…</p>}
+        {club.status === 'error' && (
           <p className={styles.note}>Участников клуба не получилось загрузить: проверь интернет.</p>
         )}
-        {cardResult.total > 0 && (
+        {!searching && (
           <p className={styles.hint} aria-hidden="true">
-            Enter без выбора — все найденные карточки в альбоме
+            Enter без выбора — {cardResult.total > 0 ? 'все найденные карточки в альбоме' : 'поиск среди всех карт'}
           </p>
         )}
       </div>
@@ -395,13 +406,13 @@ type OptionProps = {
 
 function CardOption({ card, ...props }: { card: CardView } & OptionProps) {
   const names = namesOf(card);
-  const meta = [numberLabel(card), card.lang !== 'en' ? LANGUAGE_LABELS[card.lang].short : null]
+  const meta = [viewNumber(card), card.lang !== 'en' ? LANGUAGE_LABELS[card.lang].short : null]
     .filter(Boolean)
     .join(' · ');
   return (
     <div {...props}>
       <span className={styles.thumb} aria-hidden="true">
-        <CardImage image={card.image} limitless={card.limitless} art={viewArt(card)} thumb={card.thumb} name={names.primary} number={numberLabel(card)} />
+        <CardCover view={card} />
       </span>
       <span className={styles.text}>
         <span className={styles.name} lang={nameLang(card)}>

@@ -7,6 +7,7 @@
 
 /** Японские сеты по коду, как он напечатан на карте и записан у Limitless («MBG», «BW8f»). Имена TCGplayer, где сет там есть, иначе Limitless. */
 export const JA_CODES: Readonly<Record<string, string>> = {
+  M7: 'Aura Seeker',
   MG: 'Mega Feraligatr ex, Mega Dragonite ex, and Mega Gengar ex Special Deck Set',
   M6a: '30th Celebration',
   MF: '30th Celebration Premium Deck Set Espeon & Umbreon',
@@ -339,7 +340,7 @@ export const JA_TCGDEX: Readonly<Record<string, string>> = {
   LL: 'Lost Link',
   L3: 'Clash at the Summit',
   BW1a: 'Black Collection',
-  BW1b: 'White Collection',
+  'BW1b ホワイトコレクション': 'White Collection',
   'BW3a サイコドライブ': 'Psycho Drive',
   'BW3a ヘイルブリザード': 'Hail Blizzard',
   BW5a: 'Dragon Blast',
@@ -353,9 +354,9 @@ export const JA_TCGDEX: Readonly<Record<string, string>> = {
   XY5a: 'Gaia Volcano',
   XY5b: 'Tidal Storm',
   XY8a: 'Blue Shock',
-  XY8b: 'Red Flash',
+  'XY8b 赤い閃光': 'Red Flash',
   XY11a: 'Fever-Burst Fighter',
-  XY11b: 'Cruel Traitor',
+  'XY11b 冷酷の反逆者': 'Cruel Traitor',
   'SM1+': 'Enhanced Expansion Pack Sun & Moon',
   'sm2+': 'Facing a New Trial',
   'SM3+': 'Shining Legends',
@@ -365,7 +366,16 @@ export const JA_TCGDEX: Readonly<Record<string, string>> = {
 
 /** Корейские сеты, которых нет среди японских кодов или у которых под этим кодом другой товар. Регистр не важен. DP и стартовые наборы — перевод названия. */
 export const KO_CODES: Readonly<Record<string, string>> = {
-  MG: 'Mewtwo vs Genesect Deck Kit',
+  MG: 'Mewtwo vs Genesect Deck Kit (Genesect)',
+  'MG-2': 'Mewtwo vs Genesect Deck Kit (Mewtwo)',
+  'MEGA-MG': 'Mega Feraligatr ex, Mega Dragonite ex, and Mega Gengar ex Special Deck Set',
+  ADV1: 'ADV Expansion Pack',
+  'ADV1-A': 'Torchic Constructed Starter Deck',
+  'ADV1-K': 'Treecko Constructed Starter Deck',
+  'ADV1-M': 'Mudkip Constructed Starter Deck',
+  CLF: 'Pokémon TCG Classic: Venusaur',
+  CLK: 'Pokémon TCG Classic: Blastoise',
+  CLL: 'Pokémon TCG Classic: Charizard',
   SA_F: 'Fighting Starter Set V',
   SA_G: 'Grass Starter Set V',
   SA_L: 'Lightning Starter Set V',
@@ -498,6 +508,7 @@ export const ASIA_CODES: Readonly<Record<string, string>> = {
   MA4: 'Void Blast',
   MA5: 'Shadowy Threats',
   MA6: '30th Celebration',
+  MA7: 'Storm Aura',
   AC1a: 'All Stars Collection Set A',
   AC1b: 'All Stars Collection Set B',
   AC1D: 'All Stars Collection GX Starter Deck',
@@ -715,6 +726,7 @@ export const CN_CODES: Readonly<Record<string, string>> = {
   CSEC1: 'Quadrilateral Connection Box: Greninja V-UNION',
   CSEC2: 'Quadrilateral Connection Box: Zacian V-UNION',
   CSEC4: 'Quadrilateral Connection Box Set: Morpeko',
+  CCJYPIKAex: 'Sparkling Crystal: Pikachu Exclusive Gift Box',
   PROMO13: '2023 Master League Shanghai Promos',
   PROMO12: 'Quadrilateral Connection Box: Pikachu Gathering',
   'CS3.5C': 'Scorching Skies',
@@ -783,6 +795,7 @@ export const CN_CODES: Readonly<Record<string, string>> = {
 /** Исправленное оригинальное имя: у этих сетов в TCGdex стоит имя другого сета. Только для показа, ключ — «каталог:ID». */
 export const ORIGINAL_FIXES: Readonly<Record<string, string>> = {
   'ja:CP5': '幻・伝説ドリームキラコレクション',
+  'ja:no_set': '基本エネルギー',
   'zh-tw:S11': '迷途深淵',
   'zh-tw:SP5': 'V-UNION 特別卡牌組合',
   'zh-tw:SVHK': '起始組合「古代故勒頓ex」',

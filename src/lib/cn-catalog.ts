@@ -1,6 +1,7 @@
-import { cached } from '@/lib/kv-cache';
+import { cached, cachePut } from '@/lib/kv-cache';
 import { normalizeNumber, sameNumber, searchName } from '@/lib/matching';
 import { englishNameFrom, pikaqianNames } from '@/lib/pikaqian';
+import { rarityOf } from '@/lib/rarity';
 import { CatalogError, type CardBrief, type CardDetail, type SetBrief, type SetDetail } from '@/lib/tcgdex';
 
 /**
@@ -19,6 +20,7 @@ import { CatalogError, type CardBrief, type CardDetail, type SetBrief, type SetD
 
 const REPO = 'https://raw.githubusercontent.com/duanxr/PTCG-CHS-Datasets/main';
 export const CN_DATASET_URL = `${REPO}/ptcg_chs_infos.json`;
+const CN_CHANGES_URL = 'https://api.github.com/repos/duanxr/PTCG-CHS-Datasets/commits?path=ptcg_chs_infos.json&per_page=1';
 const DAY = 24 * 60 * 60 * 1000;
 /** Набор обновляется раз в несколько дней; чаще недели скачивать 4 МБ незачем */
 export const CN_INDEX_MAX_AGE = 7 * DAY;
@@ -108,32 +110,8 @@ const TYPES: Record<string, string> = {
 
 const TRAINER_TYPES: Record<string, string> = { '1': 'Item', '2': 'Supporter', '3': 'Stadium', '4': 'Tool' };
 
-/** Редкости официальной базы. «★» в конце — блестящая печать той же карты, а не редкость. */
-const RARITIES: Record<string, string> = {
-  C: 'Common',
-  U: 'Uncommon',
-  R: 'Rare',
-  PR: 'Promo',
-  RR: 'Double Rare',
-  RRR: 'Triple Rare',
-  S: 'Shiny Rare',
-  SR: 'Super Rare',
-  SSR: 'Shiny Super Rare',
-  CHR: 'Character Rare',
-  CSR: 'Character Super Rare',
-  A: 'ACE SPEC Rare',
-  AR: 'Art Rare',
-  SAR: 'Special Art Rare',
-  K: 'Radiant Rare',
-  HR: 'Hyper Rare',
-  UR: 'Ultra Rare',
-  FUR: 'Full Art Ultra Rare',
-  '●': 'Common',
-  '◆': 'Uncommon',
-};
-
-/** Редкости, у которых обычная печать — голо. */
-const HOLO_RARITIES = new Set(['RR', 'RRR', 'SR', 'SSR', 'CHR', 'CSR', 'AR', 'SAR', 'K', 'HR', 'UR', 'FUR', 'S', 'A']);
+/** Редкости, у которых есть обычная печать без голо. */
+const PLAIN_RARITIES = new Set(['C', 'U', 'R', '●', '◆']);
 
 const STAGES: Record<string, string> = {
   基础: 'Basic',
@@ -157,7 +135,7 @@ function costOf(value: string | undefined): string[] {
     .filter((type): type is string => Boolean(type));
 }
 
-/** Базовая редкость печати: «C★★» → «C». */
+/** Базовая редкость печати: «C★★» → «C». «★» в конце — блестящая печать той же карты, а не редкость. */
 function rarityCode(value: string | undefined): string | null {
   const code = (value ?? '').replace(/★+$/u, '').trim();
   return code && code !== '无标记' ? code : null;
@@ -188,7 +166,7 @@ export function factsOf(details: RawDetails, prints: CnPrint[]): Record<string, 
 
   const code = rarityCode(details.rarityText);
   const kinds = (details.pokemonType ?? '').split('|');
-  let rarity = code ? (RARITIES[code] ?? code) : undefined;
+  let rarity = code ? (rarityOf(code) ?? code) : undefined;
   if (details.specialCard === '9') rarity = 'ACE SPEC Rare';
   else if (kinds.includes('7')) rarity = 'Radiant Rare';
   if (rarity) facts.rarity = rarity;
@@ -222,14 +200,14 @@ export function factsOf(details: RawDetails, prints: CnPrint[]): Record<string, 
   if (details.trainerType && TRAINER_TYPES[details.trainerType]) facts.trainerType = TRAINER_TYPES[details.trainerType];
   if (details.energyType === '1') facts.energyType = 'Normal';
   else if (details.energyType === '2') facts.energyType = 'Special';
-  const illustrator = (details.illustratorName ?? []).filter(Boolean).join(', ');
+  const illustrator = (details.illustratorName ?? []).filter(Boolean).join(', ').replace(/^Illus\.\s*/i, '');
   if (illustrator) facts.illustrator = illustrator;
   const mark = text(details.regulationMarkText);
   if (mark && /^[A-Z]$/.test(mark)) facts.regulationMark = mark;
   const description = text(details.pokedexText);
   if (description) facts.description = description;
 
-  const holo = Boolean(code && HOLO_RARITIES.has(code));
+  const holo = Boolean(code && !PLAIN_RARITIES.has(code));
   facts.variants = {
     normal: !holo && prints.some((print) => print.s === 0),
     holo: holo,
@@ -417,9 +395,11 @@ async function download(): Promise<CnIndex> {
   return buildCnIndex(raw);
 }
 
+const INDEX_KEY = `cn:index:v${INDEX_VERSION}`;
+
 /** Каталог из памяти вкладки, из IndexedDB (до недели) или из сети. Неудача не запоминается. */
 function load(): Promise<Lookup> {
-  memory ??= cached(`cn:index:v${INDEX_VERSION}`, CN_INDEX_MAX_AGE, download)
+  memory ??= cached(INDEX_KEY, CN_INDEX_MAX_AGE, download)
     .then(lookupOf)
     .catch((error: unknown) => {
       memory = null;
@@ -434,6 +414,21 @@ export function setCnIndexForTests(index: CnIndex | null): void {
 }
 
 export const cnCatalog = {
+  /** Когда выгрузку меняли последний раз: один маленький запрос вместо 4 МБ */
+  changedAt: async (): Promise<number> => {
+    const response = await fetch(CN_CHANGES_URL).catch(() => null);
+    const [last] = response?.ok ? ((await response.json()) as Array<{ commit?: { committer?: { date?: string } } }>) : [];
+    const time = Date.parse(last?.commit?.committer?.date ?? '');
+    if (!Number.isFinite(time)) throw new CatalogError('unavailable');
+    return time;
+  },
+  /** Все сеты из свежей выгрузки, мимо кэша */
+  fresh: async (): Promise<readonly CnSet[]> => {
+    const index = await download();
+    memory = Promise.resolve(lookupOf(index));
+    void cachePut(INDEX_KEY, index);
+    return index.sets;
+  },
   sets: async (): Promise<SetBrief[]> => (await load()).index.sets.map(cnSetBrief),
   set: async (id: string): Promise<SetDetail> => {
     const set = (await load()).sets.get(id);

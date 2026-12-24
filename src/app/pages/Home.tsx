@@ -1,28 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { handOffToScanner } from '@/app/scan-handoff';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
-import { viewArt } from '@/lib/card-art';
+import { CLUB, clubList } from '@/lib/club';
 import { useOwned } from '@/lib/collection-state';
 import type { Deck } from '@/lib/decks';
 import { DECK_SIZE } from '@/lib/deck-rules';
 import { CARD_FORMS, DECK_FORMS, SET_FORMS, countLabel, formatCardPrice, formatInteger, formatUsd } from '@/lib/format';
-import type { ClubMember } from '@/lib/friends';
 import { displayNames } from '@/lib/names';
 import { imageFiles } from '@/lib/photo';
-import { useClubMembers } from '@/lib/useClubMembers';
-import { collectionTotals, newestFirst, useCardViews, type CardView } from '@/lib/useCardViews';
+import { collectionTotals, newestFirst, useCardViewsState, type CardView } from '@/lib/useCardViews';
+import { useClubMembers } from '@/lib/useClub';
 import { useDecks, type DecksState } from '@/lib/useDecks';
-import { useFriendAlbum } from '@/lib/useFriendAlbum';
 import { Button } from '@/ui/Button';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { EmptyState } from '@/ui/EmptyState';
 import { ForwardIcon, PlusIcon, ScanIcon } from '@/ui/Icons';
 import { Skeleton, SkeletonArea } from '@/ui/Skeleton';
+import { useFeedAlbums, useFriendViews, type Report } from './FeedAlbums';
 import { FeedPanel, type FeedOwner } from './FeedPanel';
 import { FriendCardViewer } from './FriendCardViewer';
-import { numberLabel } from './ProfileParts';
 import page from './Page.module.css';
 import styles from './Home.module.css';
 
@@ -30,23 +28,20 @@ import styles from './Home.module.css';
 const RECENT = 6;
 const DECKS_SHOWN = 4;
 
-/** Карты альбома друга для ленты: null — ещё грузятся, 'error' — не загрузились. */
-type AlbumViews = CardView[] | 'error' | null;
-
 /**
  * Главная вкладки (#/home): сюда ведут логотип, пустой адрес и вход. Слева — что нового у друзей,
  * справа — своя коллекция, быстрый скан, недавние карты и колоды.
  *
  * Своих чтений Firestore у главной нет сверх тех, что делают альбом, «Друзья» и колоды: свой альбом
- * и колоды — те же подписки, участники — из памяти вкладки (useClubMembers, раз в 10 минут),
- * альбомы друзей — из кэша браузера с дочитыванием изменений (useFriendAlbum), цены — из общего кэша.
+ * и колоды — те же подписки, участники и альбомы друзей — с прошлого раза, а изменения дочитываются
+ * следом (src/lib/useClub.ts), цены — из общего кэша.
  */
 export function Home() {
   usePageTitle('Главная');
   const auth = useAuth();
   const uid = auth.status === 'signed-in' ? auth.user.uid : null;
   const { cards, ready, error, retry } = useOwned();
-  const views = useCardViews(cards, ready);
+  const { views, pricesLoading } = useCardViewsState(cards, ready);
   const decks = useDecks(uid);
   const dragging = usePhotoDrop();
 
@@ -66,7 +61,7 @@ export function Home() {
           <FriendsFeed myUid={uid} />
         </div>
         <aside className={styles.side} aria-label="Моя коллекция">
-          <CollectionPanel views={views} ready={ready} empty={ready && cards.length === 0} decks={decks} />
+          <CollectionPanel views={views} priced={!pricesLoading} ready={ready} empty={ready && cards.length === 0} decks={decks} />
           <ScanPanel dragging={dragging} />
           {!(ready && cards.length === 0) && <RecentPanel views={views} />}
           <DecksPanel decks={decks} />
@@ -84,56 +79,29 @@ export function Home() {
 
 /* ---------- Лента друзей ---------- */
 
-/** «Обновить» после ошибки списка участников: новый экземпляр ленты читает список заново. */
 function FriendsFeed({ myUid }: { myUid: string | null }) {
-  const [attempt, setAttempt] = useState(0);
-  return <MembersFeed key={attempt} myUid={myUid} onRetry={() => setAttempt((value) => value + 1)} />;
-}
-
-function MembersFeed({ myUid, onRetry }: { myUid: string | null; onRetry: () => void }) {
   const [, navigate] = useLocation();
-  const members = useClubMembers(true);
-  const others = useMemo(
-    () => (members.status === 'ready' ? members.members.filter((member) => member.uid !== myUid) : []),
-    [members, myUid],
-  );
-  const [albums, setAlbums] = useState<Readonly<Record<string, AlbumViews>>>({});
-  const report = useCallback(
-    (uid: string, views: AlbumViews) => setAlbums((previous) => (previous[uid] === views ? previous : { ...previous, [uid]: views })),
-    [],
-  );
+  const club = useClubMembers();
+  const others = useMemo(() => (club.status === 'ready' ? club.value.filter((member) => member.uid !== myUid) : null), [club, myUid]);
+  const { sources, report, warning } = useFeedAlbums(others);
   const [open, setOpen] = useState<{ owner: FeedOwner; view: CardView } | null>(null);
   const mine = useOwned();
 
-  // Лента ждёт все альбомы, иначе события прыгали бы по мере загрузки (как на «Друзьях»)
-  const loaded = others.every((member) => albums[member.uid] != null);
-  const sources = useMemo(
-    () =>
-      members.status === 'ready' && loaded
-        ? others.flatMap((member) => {
-            const views = albums[member.uid];
-            return Array.isArray(views) ? [{ owner: member, cards: views }] : [];
-          })
-        : null,
-    [members.status, loaded, others, albums],
-  );
-  const failed = others.filter((member) => albums[member.uid] === 'error').length;
-
-  if (members.status === 'error') {
+  if (club.status === 'error') {
     return (
       <EmptyState
         variant="page"
         tone="error"
         art="friends"
         title="Лента не загрузилась"
-        action={<Button onClick={onRetry}>Обновить</Button>}
+        action={<Button onClick={() => clubList.retry(CLUB)}>Обновить</Button>}
       >
         Не получилось загрузить участников клуба. Проверь интернет и обнови ленту.
       </EmptyState>
     );
   }
 
-  if (members.status === 'ready' && others.length === 0) {
+  if (others?.length === 0) {
     return (
       <EmptyState
         variant="page"
@@ -152,9 +120,7 @@ function MembersFeed({ myUid, onRetry }: { myUid: string | null; onRetry: () => 
 
   return (
     <>
-      {others.map((member) => (
-        <AlbumSource key={member.uid} member={member} onViews={report} />
-      ))}
+      {others?.map(({ uid }) => <AlbumSource key={uid} uid={uid} report={report} />)}
       {sources === null ? (
         <FeedSkeleton />
       ) : (
@@ -164,7 +130,7 @@ function MembersFeed({ myUid, onRetry }: { myUid: string | null; onRetry: () => 
           showOwner
           onOpen={(owner, view) => setOpen({ owner, view })}
           empty="Когда друзья добавят карты в альбомы, они появятся здесь."
-          warning={failed > 0 ? 'Не все альбомы друзей загрузились, поэтому лента неполная.' : null}
+          warning={warning}
         />
       )}
       <FriendCardViewer
@@ -178,16 +144,10 @@ function MembersFeed({ myUid, onRetry }: { myUid: string | null; onRetry: () => 
 }
 
 /** Альбом друга для ленты: ничего не рисует, отдаёт карты наверх. */
-function AlbumSource({ member, onViews }: { member: ClubMember; onViews: (uid: string, views: AlbumViews) => void }) {
-  const album = useFriendAlbum(member.uid);
-  const views = useCardViews(album.status === 'ready' ? album.value : NO_CARDS, album.status === 'ready');
-  useEffect(() => {
-    onViews(member.uid, album.status === 'error' ? 'error' : views);
-  }, [onViews, member.uid, album.status, views]);
+function AlbumSource({ uid, report }: { uid: string; report: Report }) {
+  useFriendViews(uid, report);
   return null;
 }
-
-const NO_CARDS: never[] = [];
 
 function FeedSkeleton() {
   return (
@@ -214,7 +174,19 @@ function FeedSkeleton() {
 
 /* ---------- Правая колонка ---------- */
 
-function CollectionPanel({ views, ready, empty, decks }: { views: CardView[] | null; ready: boolean; empty: boolean; decks: DecksState }) {
+function CollectionPanel({
+  views,
+  priced,
+  ready,
+  empty,
+  decks,
+}: {
+  views: CardView[] | null;
+  priced: boolean;
+  ready: boolean;
+  empty: boolean;
+  decks: DecksState;
+}) {
   const totals = views ? collectionTotals(views) : null;
   const meta = totals
     ? [
@@ -244,8 +216,8 @@ function CollectionPanel({ views, ready, empty, decks }: { views: CardView[] | n
       ) : (
         <>
           {/* Стоимость известна, когда карты разложены и цены подтянулись */}
-          <div className={styles.value}>{totals ? formatUsd(totals.value, true) : <Skeleton shape="text" width="4.4em" />}</div>
-          {totals && totals.euro > 0 && (
+          <div className={styles.value}>{totals && priced ? formatUsd(totals.value, true) : <Skeleton shape="text" width="4.4em" />}</div>
+          {totals && priced && totals.euro > 0 && (
             <div className={styles.muted}>и {formatCardPrice({ u: null, e: totals.euro })} по ценам Cardmarket</div>
           )}
           <div className={styles.muted}>{ready && meta ? meta : <Skeleton shape="text" width="14em" />}</div>
@@ -337,15 +309,7 @@ function RecentPanel({ views }: { views: CardView[] | null }) {
             return (
               <li key={view.docId}>
                 <Link href={`/card/${encodeURIComponent(view.docId)}`} className={styles.recentCard} aria-label={`${name}: открыть карточку`}>
-                  <CardImage
-                    image={view.image}
-                    limitless={view.limitless}
-                    art={viewArt(view)}
-                    thumb={view.thumb}
-                    name={name}
-                    number={numberLabel(view)}
-                    lang={view.lang}
-                  />
+                  <CardCover view={view} badge />
                   <span className={styles.price}>{formatCardPrice(view.price)}</span>
                 </Link>
               </li>

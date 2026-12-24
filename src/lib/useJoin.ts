@@ -1,16 +1,16 @@
-import type { User } from 'firebase/auth/web-extension';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { binderDb } from '@/lib/db';
 import { formatInviteInput } from '@/lib/invite-code';
 import { joinErrorMessage } from '@/lib/join-errors';
 import { joinWithInvite, profileFrom } from '@/lib/membership';
 import { takeInvite } from '@/lib/pending-invite';
+import type { SessionUser } from '@/lib/start';
 
 /**
  * Форма вступления по коду для поп-апа и вкладки. Если код ввели ещё на экране входа,
  * он подставляется и отправляется сам, один раз.
  */
-export function useJoin(user: User) {
+export function useJoin(user: SessionUser) {
   const [code, setCodeRaw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -11,6 +11,16 @@
   border-radius: var(--radius-card);
 }
 
+/* Скан ещё грузится: место карты не пустое, цвет — как у заглушек (Skeleton). --under — миниатюра под крупным сканом */
+.image:not([data-loaded]) {
+  --fill: color-mix(in srgb, var(--text) 9%, transparent);
+  background: var(--under, linear-gradient(var(--fill), var(--fill))) center / contain no-repeat;
+}
+
+:global([data-theme='retro']) .image:not([data-loaded]) {
+  --fill: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
 /* Своё фото заполняет рамку карты целиком: края вырезки неровные */
 .photo {
   object-fit: cover;

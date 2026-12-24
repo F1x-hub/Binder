@@ -1,3 +1,4 @@
+import { rarityOf } from '@/lib/rarity';
 import type { CardDetail } from '@/lib/tcgdex';
 
 /**
@@ -76,6 +77,7 @@ const STAGES: Record<string, string> = {
   vmax: 'VMAX',
   vstar: 'VSTAR',
   break: 'BREAK',
+  levelup: 'LV.X',
   mega: 'Мега-эволюция',
   megaex: 'Мега-эволюция',
   legend: 'LEGEND',
@@ -99,27 +101,6 @@ export function trainerTypeLabel(type: string | null | undefined): string | null
   if (!type) return null;
   return TRAINER_TYPES[type.replace(/[\s_-]+/g, '').toLowerCase()] ?? type;
 }
-
-/** Редкости японских карт у Limitless записаны кодами. */
-const RARITY_CODES: Record<string, string> = {
-  c: 'Common',
-  u: 'Uncommon',
-  r: 'Rare',
-  rr: 'Double Rare',
-  rrr: 'Triple Rare',
-  ar: 'Art Rare',
-  sr: 'Super Rare',
-  sar: 'Special Art Rare',
-  ur: 'Ultra Rare',
-  hr: 'Hyper Rare',
-  ace: 'ACE SPEC Rare',
-  s: 'Shiny Rare',
-  ssr: 'Shiny Super Rare',
-  chr: 'Character Rare',
-  csr: 'Character Super Rare',
-  mur: 'Mega Ultra Rare',
-  pr: 'Promo',
-};
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -233,7 +214,7 @@ export function factsFromLimitless(raw: LimitlessText): CardFacts {
     effect: text(raw.effect),
     trainerType: null,
     description: null,
-    rarity: rarity ? (RARITY_CODES[rarity.toLowerCase()] ?? rarity.toUpperCase()) : null,
+    rarity: rarity ? (rarityOf(rarity) ?? rarity.toUpperCase()) : null,
     illustrator: null,
     regulationMark: text(raw.regulation)?.toUpperCase() ?? null,
     legal: null,

@@ -14,12 +14,17 @@
   composes: muted from './Panel.module.css';
 }
 
+.toSet {
+  margin-left: auto;
+}
+
+/* Карта не уже 132 px, но и в самом узком окне их две в ряд */
 .grid {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 50% - 8px), 1fr));
   gap: 18px 16px;
 }
 

@@ -75,6 +75,17 @@ const DAY_FORMS: WordForms = ['день', 'дня', 'дней'];
 const dayMonthLong = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 const dayMonthYear = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
+/** Дата выхода сета. У части старых и азиатских сетов известен только год или месяц: «1998», «2022-04». */
+export function formatRelease(date: string): string {
+  const [, month, day] = date.split('-');
+  return new Intl.DateTimeFormat('ru-RU', {
+    year: 'numeric',
+    month: month && 'long',
+    day: day && 'numeric',
+    timeZone: 'UTC',
+  } as Intl.DateTimeFormatOptions).format(new Date(date));
+}
+
 /** Сколько календарных дней (по местному времени) между двумя моментами: вчера — 1. */
 function calendarDays(from: Date, to: Date): number {
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime();

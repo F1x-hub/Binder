@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findByStats, findCandidates } from '@/lib/catalog';
 import { decide, type Candidate, type DetectedCard } from '@/lib/matching';
-import { candidatesOf } from '@/scan/useScan';
-import { nameMisread } from '@/scan/useScan';
+import { candidatesOf, nameMisread } from '@/scan/identify';
 
 /**
  * «Золотой» набор: две страницы биндера владельца (22 ноября 2026, `.output/scan-photos/page-*.jpg`),

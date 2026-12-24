@@ -1,10 +1,14 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { asiaRegionOf } from '@/lib/asia-tw';
+import { atlasNow } from '@/lib/atlas/load';
+import { inEnglish } from '@/lib/atlas/query';
+import { askable, siteLangs } from '@/lib/atlas/site';
 import { candidateArt } from '@/lib/card-art';
+import { numberText } from '@/lib/card-number';
 import { parseVersionKey, versionChoices, versionKey, type CardVersion } from '@/lib/card-version';
-import { NO_NUMBER, type OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, SIMILAR_FORMS, countLabel, formatCardPrice, rarityLabel } from '@/lib/format';
-import { searchCatalog } from '@/lib/catalog';
-import { LANGUAGE_LABELS, catalogFor, htmlLang, type CardLanguage } from '@/lib/languages';
+import { CATALOG_LANGUAGES, LANGUAGE_LABELS, catalogFor, htmlLang, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
+import { LIST_LANGUAGES } from '@/lib/library-filters';
 import { candidateLimitless } from '@/lib/limitless';
 import { usePhotoStore } from '@/lib/my-photos';
 import { MODEL_TRUST, type Candidate } from '@/lib/matching';
@@ -13,8 +17,10 @@ import { imageFiles } from '@/lib/photo';
 import { candidateSet, printedSet, setNames } from '@/lib/set-names';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { openAppFromPopup } from '@/lib/tabs';
+import { AddedSets } from '@/scan/AddedSets';
 import { ClubKeyMissing } from '@/scan/ClubKeyMissing';
-import { misreadNote, photoOnly, scanPrint, scanVersions, useScan, type Photo, type ScanItem } from '@/scan/useScan';
+import { misreadNote, searchByWords } from '@/scan/identify';
+import { languageOf, photoOnly, scanPrint, scanVersions, useScan, type Photo, type ScanItem } from '@/scan/useScan';
 import { Button } from '@/ui/Button';
 import { CardImage } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
@@ -23,12 +29,12 @@ import { CheckIcon, CloseIcon, ScanIcon, SearchIcon } from '@/ui/Icons';
 import { PopupHeader } from '@/ui/PopupHeader';
 import { Select } from '@/ui/Select';
 import { LiveSetName } from '@/ui/SetName';
+import { SiteSearch } from '@/ui/SiteSearch';
 import { Zoom } from '@/scan/Zoom';
 import styles from './ScanFlow.module.css';
 
 type Props = {
   uid: string;
-  owned: ReadonlyMap<string, OwnedCard>;
   /** Фото, перетащенные на главную поп-апа */
   initialFiles?: File[];
   onBack: () => void;
@@ -39,8 +45,8 @@ type Props = {
  * Сканер поп-апа: фото → DeepSeek → сверка с базой → выбор, если есть сомнения → альбом.
  * Во вкладке тот же сканер (`useScan`) разложен в две колонки — `ScanDesk`.
  */
-export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Props) {
-  const scan = useScan(uid, owned);
+export function ScanFlow({ uid, initialFiles, onBack, onOpenAlbum }: Props) {
+  const scan = useScan(uid);
   // Пока фото читается или карты не добавлены в альбом, Binder не перезагружается на новую версию
   useUpdateBlocker('scan', scan.busy || scan.adding || scan.items.length > 0);
   const input = useRef<HTMLInputElement>(null);
@@ -70,19 +76,22 @@ export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Prop
     body = <ClubKeyMissing uid={uid} failed={scan.keyFailed} onRetry={scan.retryKey} onOpenAdmin={() => void openAppFromPopup('/admin')} />;
   } else if (scan.added !== null) {
     body = (
-      <EmptyState
-        title={`В альбом добавлено: ${countLabel(scan.added, CARD_FORMS)}`}
-        action={
-          <div className={styles.actions}>
-            <Button className={styles.inline} start={<ScanIcon stroke={1.9} />} onClick={scan.reset}>
-              Сканировать ещё
-            </Button>
-            <Button variant="link" onClick={onOpenAlbum}>
-              Открыть альбом
-            </Button>
-          </div>
-        }
-      />
+      <>
+        <EmptyState
+          title={`В альбом добавлено: ${countLabel(scan.added.length, CARD_FORMS)}`}
+          action={
+            <div className={styles.actions}>
+              <Button className={styles.inline} start={<ScanIcon stroke={1.9} />} onClick={scan.reset}>
+                Сканировать ещё
+              </Button>
+              <Button variant="link" onClick={onOpenAlbum}>
+                Открыть альбом
+              </Button>
+            </div>
+          }
+        />
+        <AddedSets docIds={scan.added} onOpen={(path) => void openAppFromPopup(path)} />
+      </>
     );
   } else if (scan.key && total === 0) {
     body = (
@@ -196,24 +205,20 @@ export function ScanFlow({ uid, owned, initialFiles, onBack, onOpenAlbum }: Prop
   );
 }
 
-/** Номер карты для показа; у прочитанной карты номера может не быть (модель его не разглядела). */
-function numberOf(localId: string | null, total: number | string | null): string {
-  if (!localId || localId === NO_NUMBER) return 'номер не прочитан';
-  return total ? `${localId}/${total}` : localId;
-}
-
 const SOURCE_NOTES: Partial<Record<Candidate['source'], string>> = {
   limitless: 'из Limitless TCG',
   asia: 'с сайта Pokémon Asia',
   tcgplayer: 'из каталога TCGplayer',
+  list: 'из официальной базы',
 };
 
-/** Строка о варианте после имени сета: номер, HP, откуда карта. */
-function cardMeta(candidate: Candidate): string {
+/** Строка о варианте после имени сета: номер, HP, откуда карта. own — язык своего списка: чужой язык назван словами. */
+function cardMeta(candidate: Candidate, own: CardLanguage | null = candidate.lang): string {
   return [
-    numberOf(candidate.localId, candidate.printedTotal),
+    candidate.lang === own ? null : LANGUAGE_LABELS[candidate.lang].card.toLowerCase(),
+    numberText(candidate.localId, candidate.total ?? candidate.printedTotal),
     // HP помогает отличить печати и увидеть, что имя прочитано неверно
-    candidate.hp ? `HP ${candidate.hp}` : null,
+    candidate.hp ? `HP\u00a0${candidate.hp}` : null,
     SOURCE_NOTES[candidate.source],
   ]
     .filter(Boolean)
@@ -221,10 +226,10 @@ function cardMeta(candidate: Candidate): string {
 }
 
 /** «Mirage Forest (まぼろしの森) · 065/86 · HP 120» */
-function CardMeta({ candidate, rarity }: { candidate: Candidate; rarity?: string | null }) {
+function CardMeta({ candidate, rarity, own }: { candidate: Candidate; rarity?: string | null; own?: CardLanguage | null }) {
   return (
     <>
-      <LiveSetName of={candidateSet(candidate)} /> · {[cardMeta(candidate), rarity].filter(Boolean).join(' · ')}
+      <LiveSetName of={candidateSet(candidate)} /> · {[cardMeta(candidate, own), rarity].filter(Boolean).join(' · ')}
     </>
   );
 }
@@ -234,6 +239,7 @@ function describeItem(item: ScanItem): {
   name: string;
   original: string | null;
   image: string | undefined;
+  pictures?: string[];
   limitless: ReturnType<typeof candidateLimitless>;
   art: ReturnType<typeof candidateArt> | null;
   number: string;
@@ -250,13 +256,14 @@ function describeItem(item: ScanItem): {
       name,
       original,
       image: pick.image,
+      pictures: pick.pictures,
       limitless: candidateLimitless(pick),
       art: candidateArt(pick),
-      number: numberOf(pick.localId, pick.printedTotal),
+      number: numberText(pick.localId, pick.total ?? pick.printedTotal),
       meta: <CardMeta candidate={pick} />,
     };
   }
-  const number = numberOf(detected.number, detected.total);
+  const number = numberText(detected.number, detected.total);
   return {
     name,
     original,
@@ -283,6 +290,22 @@ function priceNote(item: ScanItem): string {
   return 'без грейда';
 }
 
+/** Редкость карты: из списка, а у карты из сети — из карточки каталога. */
+const rarityOf = (item: ScanItem, card: Candidate) => rarityLabel(card.rarity ?? item.details[card.cardId]?.rarity ?? undefined);
+
+/** Как карта узнана и насколько это точно. */
+function statusOf(item: ScanItem): string {
+  const { pick, detected, manual, byLook } = item;
+  if (manual) return pick ? 'Выбрано вручную' : 'Добавим как есть';
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  // Оценка карты из списка — вероятность: уверенность модели и сходство с фото в ней уже учтены
+  if (pick?.chance) return `${byLook ? 'Узнана по картинке' : 'Распознано'}, ${percent(pick.score)}`;
+  const look = pick ? item.likeness[pick.cardId] : undefined;
+  if (byLook && look !== undefined) return `Похоже на фото, ${percent(look)}`;
+  // Иначе — меньшее из того, как уверена модель в прочитанном и как хорошо карта сошлась с базой
+  return `Распознано, ${percent(Math.min(detected.confidence, pick?.score ?? 1))}`;
+}
+
 export function Featured({
   item,
   onReopen,
@@ -295,20 +318,10 @@ export function Featured({
   onPrint?: (itemId: string, print: CardVersion) => void;
 }) {
   const view = describeItem(item);
-  const detail = item.pick ? item.details[item.pick.cardId] : undefined;
-  const extra = [LANGUAGE_LABELS[item.detected.language].card, rarityLabel(detail?.rarity), !onPrint && item.detected.holo ? 'голо' : null]
+  const language = languageOf(item);
+  const extra = [LANGUAGE_LABELS[language].card, item.pick && rarityOf(item, item.pick), !onPrint && item.detected.holo ? 'голо' : null]
     .filter(Boolean)
     .join(' · ');
-  // Уверенность — меньшее из того, как уверена модель в прочитанном и как хорошо карта сошлась с базой
-  const certainty = Math.min(item.detected.confidence, item.pick?.score ?? 1);
-  const look = item.pick ? item.likeness[item.pick.cardId] : undefined;
-  const status = item.manual
-    ? item.pick
-      ? 'Выбрано вручную'
-      : 'Добавим как есть'
-    : item.byLook && look !== undefined
-      ? `Похоже на фото, ${Math.round(look * 100)}%`
-      : `Распознано, ${Math.round(certainty * 100)}%`;
   const canReopen = Boolean(onReopen) && item.options.length > 1;
   const priced = item.price !== null && (item.price.u !== null || item.price.e !== null);
   // С «Моё фото» видно, что ляжет в альбом: своё фото вместо скана
@@ -317,6 +330,7 @@ export function Featured({
     <section className={styles.featured}>
       <CardImage
         image={mine ? undefined : view.image}
+        pictures={mine ? undefined : view.pictures}
         limitless={mine ? null : view.limitless}
         art={mine ? null : view.art}
         thumb={mine ? item.photo : item.thumb}
@@ -327,14 +341,14 @@ export function Featured({
       <div className={styles.featuredText}>
         <div className={styles.recognized}>
           <CheckIcon size={14} stroke={2.4} />
-          {status}
+          {statusOf(item)}
         </div>
         {item.byLook && (
           <div className={styles.small}>ИИ не уверен в номере, а картинка совпала с этой печатью лучше остальных.</div>
         )}
         <div className={styles.cardName}>{view.name}</div>
         {view.original && (
-          <div className={styles.muted} lang={htmlLang(item.detected.language)}>
+          <div className={styles.muted} lang={htmlLang(language)}>
             {view.original}
           </div>
         )}
@@ -430,7 +444,7 @@ export function ReadyStrip({ items, onRemove }: { items: ScanItem[]; onRemove: (
           const view = describeItem(item);
           return (
             <div key={item.id} className={styles.stripCard}>
-              <CardImage image={view.image} limitless={view.limitless} art={view.art} thumb={item.thumb} name={view.name} />
+              <CardImage image={view.image} pictures={view.pictures} limitless={view.limitless} art={view.art} thumb={item.thumb} name={view.name} />
               <button
                 type="button"
                 className={styles.remove}
@@ -449,7 +463,7 @@ export function ReadyStrip({ items, onRemove }: { items: ScanItem[]; onRemove: (
 
 function readAs(item: ScanItem): string {
   const { name, setCode, number, total, hp } = item.detected;
-  const read = `${name}${setCode ? ` · ${setCode}` : ''}${number ? ` ${numberOf(number, total)}` : ''}${hp ? ` · HP ${hp}` : ''}`;
+  const read = `${name}${setCode ? ` · ${setCode}` : ''}${number ? ` ${numberText(number, total)}` : ''}${hp ? ` · HP\u00a0${hp}` : ''}`;
   // Проходы назвали карту по-разному: оба имени, варианты найдены по обоим
   const alt = item.detected.alt ? ` (или «${item.detected.alt.name}»)` : '';
   return `«${read}»${alt}${number ? '' : ', номер не прочитан'}`;
@@ -511,7 +525,8 @@ export function Choice({
           <OptionRow
             key={option.cardId}
             option={option}
-            rarity={rarityLabel(item.details[option.cardId]?.rarity)}
+            own={catalogFor(item.detected.language).tcgdex}
+            rarity={rarityOf(item, option)}
             best={option.cardId === item.bestLook}
             onChoose={() => onChoose(item.id, option)}
           />
@@ -546,6 +561,7 @@ function bigCover(option: Candidate) {
   return () => (
     <CardImage
       image={option.image}
+      pictures={option.pictures}
       limitless={candidateLimitless(option)}
       art={candidateArt(option)}
       name={displayNames(option.name, option.englishName).primary}
@@ -561,11 +577,14 @@ function bigCover(option: Candidate) {
  */
 function OptionRow({
   option,
+  own,
   rarity,
   best = false,
   onChoose,
 }: {
   option: Candidate;
+  /** Список языка карты с фото: у варианта из другого списка язык назван */
+  own: CardLanguage | null;
   rarity?: string | null;
   best?: boolean;
   onChoose: () => void;
@@ -584,6 +603,7 @@ function OptionRow({
       >
         <CardImage
           image={option.image}
+          pictures={option.pictures}
           limitless={candidateLimitless(option)}
           art={candidateArt(option)}
           name={primary}
@@ -607,7 +627,7 @@ function OptionRow({
             </span>
           )}
           <span className={styles.small}>
-            <CardMeta candidate={option} rarity={rarity} />
+            <CardMeta candidate={option} rarity={rarity} own={own} />
           </span>
         </span>
         <span className={styles.radio} aria-hidden="true" />
@@ -628,23 +648,24 @@ function PhotoCrop({ item }: { item: ScanItem }) {
   );
 }
 
-/** Задержка перед поиском: пока печатают, запросов нет. */
-const SEARCH_DELAY = 350;
-/** Сколько найденных карт видно сразу. */
+/** Задержка перед поиском: пока печатают, список не перебирается. */
+const SEARCH_DELAY = 120;
+/** Сколько найденных карт видно сразу и сколько добавляет «Показать ещё». */
 const VISIBLE_FOUND = 6;
+const MORE_FOUND = 30;
 
-/** Подсказка, что можно искать: у корейских карт — только код сета и номер. */
+/** Подсказка, что можно искать: имя напечатанное или английское, номер, сет. */
 function searchHint(language: CardLanguage): string {
-  if (language === 'ko') return 'Код сета и номер: SV2a 94';
-  if (language === 'zh-cn') return 'Имя и номер или сет: 皮卡丘 25, CSV1C 161';
+  if (language === 'ko') return 'Имя, номер или сет: 피카츄 25, SV2a 94';
+  if (language === 'zh-cn') return 'Имя, номер или сет: 皮卡丘 25, CSV1C 161';
   if (language === 'ja') return 'Имя, номер или сет: メガゲンガー 3, SV2a 94, MBG 3';
   return 'Имя, номер или сет: Pikachu ex 149, 30th 150';
 }
 
 /**
- * Свой поиск по базе языка карты (searchCatalog): имя, номер, сет. Ищется через 350 мс после
- * последней буквы, ответы хранятся до конца жизни вкладки. Последний пункт — добавить карту
- * как напечатана, если в базе её нет.
+ * Свой поиск: имя, номер, сет в любом порядке (searchByWords). Сначала карты языка с фото, а если там ничего
+ * нет — все языки. Язык, прочитанный с фото неверно, меняется тут же. Последний пункт — добавить карту как
+ * напечатана, если в базе её нет.
  */
 export function CardSearch({
   item,
@@ -657,42 +678,60 @@ export function CardSearch({
   onAsPrinted: (itemId: string) => void;
   onClose?: () => void;
 }) {
-  const language = item.detected.language;
-  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState<TcgdexLanguage | null>(null);
+  const language = chosen ?? item.detected.language;
+  // Начинается с прочитанного имени: чаще ошибка в номере, и тогда карта уже в списке. Имя выделено: можно сразу печатать своё
+  const [query, setQuery] = useState(() => displayNames(item.detected.name, item.detected.englishName).primary);
   const [result, setResult] = useState<{
     query: string;
+    language: CardLanguage;
     found: Candidate[];
+    similar: boolean;
     failed: boolean;
   } | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [visible, setVisible] = useState(VISIBLE_FOUND);
+  /** Растёт, когда официальный сайт добавил карты в список: поиск идёт заново */
+  const [grown, setGrown] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
 
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
 
   useEffect(() => {
     if (trimmed.length < 2) return;
     let stale = false;
     const timer = setTimeout(() => {
-      searchCatalog(trimmed, language).then(
-        (found) => !stale && setResult({ query: trimmed, found, failed: false }),
-        () => !stale && setResult({ query: trimmed, found: [], failed: true }),
+      searchByWords(trimmed, language).then(
+        (answer) => !stale && setResult({ query: trimmed, language, ...answer, failed: false }),
+        () => !stale && setResult({ query: trimmed, language, found: [], similar: false, failed: true }),
       );
     }, SEARCH_DELAY);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [trimmed, language]);
+  }, [trimmed, language, grown]);
 
-  const current = result && result.query === trimmed && trimmed.length >= 2 ? result : null;
+  const current = result && result.query === trimmed && result.language === language && trimmed.length >= 2 ? result : null;
   const found = current?.found ?? [];
-  const shown = expanded ? found : found.slice(0, VISIBLE_FOUND);
+  const own = catalogFor(language).tcgdex;
+  // Своего языка нет, есть чужие: так и сказать, а сайт издания предложить раньше них
+  const foreign = own !== null && found.length > 0 && found.every((option) => option.lang !== own);
+  // Карты новых сетов своего издания знает только сайт; у остальных языков туда идут, если ничего не нашлось
+  const asked = useMemo(() => inEnglish(CATALOG_LANGUAGES.flatMap((lang) => atlasNow(lang) ?? []), trimmed), [trimmed, current]);
+  const site = current ? askable(own && asiaRegionOf(own) ? [own] : found.length === 0 ? siteLangs(asked) : [], asked) : [];
+  const shown = found.slice(0, visible);
   let status = 'Напиши хотя бы два знака';
   if (trimmed.length >= 2 && !current) status = 'Ищем…';
   else if (current?.failed) status = 'База не ответила. Проверь интернет и попробуй ещё раз.';
   else if (current && found.length === 0) status = 'Ничего не нашлось. Попробуй другое имя, номер или сет.';
+  else if (foreign && language !== 'other') status = `На этом языке в списке такой карты нет. На других языках: ${countLabel(found.length, CARD_FORMS)}`;
+  else if (current?.similar) status = `Точного совпадения нет, похожие: ${countLabel(found.length, CARD_FORMS)}`;
   else if (current) status = `Нашлось: ${countLabel(found.length, CARD_FORMS)}`;
+  const siteSearch = site.length > 0 && <SiteSearch key={asked} langs={site} query={asked} onFound={() => setGrown((count) => count + 1)} />;
   const fieldId = `scan-search-${item.id}`;
 
   return (
@@ -701,6 +740,19 @@ export function CardSearch({
         <label className={styles.choiceTitle} htmlFor={fieldId}>
           Найти в базе
         </label>
+        {own && (
+          <Select
+            aria-label="Язык карты"
+            className={styles.searchLanguage}
+            variant="inline"
+            value={own}
+            options={LIST_LANGUAGES}
+            onChange={(lang) => {
+              setChosen(lang);
+              setVisible(VISIBLE_FOUND);
+            }}
+          />
+        )}
         {onClose && (
           <button type="button" className={styles.searchClose} aria-label="Закрыть поиск" onClick={onClose}>
             <CloseIcon size={14} stroke={2.4} />
@@ -718,24 +770,26 @@ export function CardSearch({
         spellCheck={false}
         onChange={(event) => {
           setQuery(event.target.value);
-          setExpanded(false);
+          setVisible(VISIBLE_FOUND);
         }}
       />
       <p className={styles.small} role="status">
         {status}
       </p>
+      {foreign && siteSearch}
       {shown.map((option) => (
-        <OptionRow key={option.cardId} option={option} onChoose={() => onChoose(item.id, option)} />
+        <OptionRow key={option.cardId} option={option} own={own} onChoose={() => onChoose(item.id, option)} />
       ))}
       {found.length > shown.length && (
-        <button type="button" className={styles.moreOptions} onClick={() => setExpanded(true)}>
-          Показать ещё {found.length - shown.length}
+        <button type="button" className={styles.moreOptions} onClick={() => setVisible((count) => count + MORE_FOUND)}>
+          Показать ещё {Math.min(MORE_FOUND, found.length - shown.length)}
         </button>
       )}
+      {!foreign && siteSearch}
       <button type="button" className={cx(styles.option, styles.optionPlain)} onClick={() => onAsPrinted(item.id)}>
         <span className={styles.optionText}>
           <span className={styles.optionName}>Добавить как напечатана</span>
-          <span className={styles.small}>Если её нет в базе: обложкой станет фото, цены не будет</span>
+          <span className={styles.small}>Если её нет в базе: обложкой станет фото, а цены может не быть</span>
         </span>
         <span className={styles.radio} aria-hidden="true" />
       </button>
@@ -757,13 +811,14 @@ export function Missing({
 }) {
   const { detected } = item;
   const [searching, setSearching] = useState(false);
-  let why = 'В базе TCGdex её не нашлось: там есть не все наборы, а новым сетам нужно время.';
-  if (item.searchFailed) why = 'Проверь интернет и поищи ещё раз.';
-  else if (catalogFor(detected.language).tcgdex === null) why = 'Китайских карт для КНР и корейских в базах карт нет.';
-  else if (detected.language === 'ja') {
-    why = detected.setCode
-      ? 'Её не нашлось ни в TCGdex, ни в Limitless TCG. Проверь, что код сета и номер прочитаны верно.'
-      : 'В TCGdex её не нашлось, а без кода сета её не найти в Limitless TCG.';
+  let title = 'Эта карта не нашлась';
+  let why = 'Возможно, имя или номер прочитаны неверно: найди карту сам по имени, номеру или сету. Самых новых сетов в базе может ещё не быть.';
+  if (item.looking) {
+    title = 'Ищем в других базах…';
+    why = 'В списке карт её нет: возможно, сет совсем новый.';
+  } else if (item.searchFailed) {
+    title = 'База карт не ответила';
+    why = 'Проверь интернет и поищи ещё раз.';
   }
   return (
     <section className={styles.missingWrap}>
@@ -771,34 +826,38 @@ export function Missing({
         <CardImage
           thumb={item.thumb}
           name={detected.name}
-          number={detected.number ? numberOf(detected.number, detected.total) : undefined}
+          number={detected.number ? numberText(detected.number, detected.total) : undefined}
           className={styles.missingImage}
         />
         <div className={styles.missingText}>
-          <div className={styles.choiceTitle}>{item.searchFailed ? 'База карт не ответила' : 'Этой карты нет в базе'}</div>
+          <div className={styles.choiceTitle} role="status">
+            {title}
+          </div>
           <div className={styles.small}>
             Прочитано {readAs(item)}. {LANGUAGE_LABELS[detected.language].card}.
           </div>
           <div className={styles.small}>{why}</div>
           <div className={styles.small}>
-            Её можно добавить как есть: обложкой станет вырезка из фото, она хранится только в этом браузере. Цены у такой
-            карты не будет.
+            Её можно добавить и как есть: обложкой станет вырезка из фото, она хранится только в этом браузере, а цены может не
+            быть.
           </div>
-          <div className={styles.actions}>
-            <Button className={styles.inline} onClick={() => onAdd(item.id)}>
-              Добавить как есть
-            </Button>
-            {item.searchFailed && (
-              <Button variant="link" onClick={() => onRetry(item.id)}>
-                Искать снова
+          {!searching && (
+            <div className={styles.actions}>
+              {onChoose && (
+                <Button className={styles.inline} start={<SearchIcon size={16} stroke={2} />} onClick={() => setSearching(true)}>
+                  Найти в базе
+                </Button>
+              )}
+              {item.searchFailed && (
+                <Button variant="link" onClick={() => onRetry(item.id)}>
+                  Искать снова
+                </Button>
+              )}
+              <Button variant={onChoose ? 'link' : 'primary'} className={onChoose ? undefined : styles.inline} onClick={() => onAdd(item.id)}>
+                Добавить как есть
               </Button>
-            )}
-            {onChoose && !item.searchFailed && !searching && (
-              <Button variant="link" start={<SearchIcon size={16} stroke={2} />} onClick={() => setSearching(true)}>
-                Найти в базе
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
       {onChoose && searching && (

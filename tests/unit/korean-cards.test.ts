@@ -10,7 +10,7 @@ vi.mock('@/lib/kv-cache', () => ({
 import { catalog, findCandidates } from '@/lib/catalog';
 import { setCnIndexForTests } from '@/lib/cn-catalog';
 import { ownedFromDoc, setKey } from '@/lib/collection';
-import { KO_IMAGES, cedricImage, resetKoCatalogForTests, splitKoId, typenullImage } from '@/lib/ko-catalog';
+import { KO_IMAGES, cedricImage, printedNumber, resetKoCatalogForTests, splitKoId, typenullImage } from '@/lib/ko-catalog';
 import { koCatalog } from '@/lib/ko-catalog';
 import { refreshKoPrices, usdFrom } from '@/lib/ko-prices';
 
@@ -172,6 +172,26 @@ describe('поиск корейской карты', () => {
     expect(decide(candidates).status).toBe('ready');
     // Ради одной карты сет целиком не грузится: только файл карты
     expect(requests.some((url) => url.endsWith('/contents/data_ko/SV2a'))).toBe(false);
+  });
+
+  it('второй файл номера — зеркальная печать, только если в нём та же карта', async () => {
+    expect((await koCatalog.card('SV2a-094'))?.variants).toMatchObject({ reverse: true });
+    // «MG»: две колоды в одной папке, под «-2» лежат карты второй
+    const second = '/data_ko/SV2a/094-2.json';
+    vi.stubGlobal('fetch', async (input: string | URL) => (String(input).endsWith(second) ? respond({ ...TN_GENGAR, name: '뮤츠', hp: 120 }) : server(String(input))));
+    resetKoCatalogForTests();
+    expect((await koCatalog.card('SV2a-094'))?.variants).toMatchObject({ reverse: false });
+  });
+
+  it('у тренеров старых сетов номер берётся с картинки: в выгрузке он японский, а в Корее свой', async () => {
+    const trainer = { number: '102', card_type: '서포터', img: 'https://cards.image.pokemonkorea.co.kr/data/wmimages/XY/CP4/CP4_100.webp' };
+    expect(printedNumber('cp4', trainer)).toBe('100');
+    expect(printedNumber('cp4', { ...trainer, card_type: '기본 포켓몬' })).toBe('102');
+    expect(printedNumber('SV2a', trainer)).toBe('102');
+    // Картинки зеркальных печатей sm2plus продолжают счёт сета, а вторая колода SMI — номера первой
+    expect(printedNumber('sm2plus', { ...trainer, number: '047', img: 'https://x/SM2plus_106.jpg' })).toBe('046');
+    expect(printedNumber('SMI', { number: '111', card_type: '기본 포켓몬', img: 'https://x/SMI_111.jpg' })).toBe('001');
+    expect(printedNumber('SMI', { number: '110', card_type: '기본 포켓몬', img: 'https://x/SMI_110.jpg' })).toBe('110');
   });
 
   it('код сета в другом регистре — та же карта с кодом как на карте', async () => {

@@ -1,41 +1,38 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { InviteCard } from '@/app/InviteCard';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
-import { viewArt } from '@/lib/card-art';
+import { CLUB, clubList } from '@/lib/club';
 import { useOwned } from '@/lib/collection-state';
-import { binderDb } from '@/lib/db';
 import { CARD_FORMS, formatInteger, pluralWord, type WordForms } from '@/lib/format';
-import { clubMembers, friendsErrorMessage, joinedLabel, type ClubMember } from '@/lib/friends';
-import { displayNames } from '@/lib/names';
+import { joinedLabel, type ClubMember } from '@/lib/friends';
 import { pickShowcase } from '@/lib/showcase';
-import { collectionTotals, useCardViews, type CardView } from '@/lib/useCardViews';
-import { useFriendAlbum } from '@/lib/useFriendAlbum';
+import { collectionTotals, type CardView } from '@/lib/useCardViews';
+import { useClubMembers } from '@/lib/useClub';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { EmptyState } from '@/ui/EmptyState';
 import { ForwardIcon } from '@/ui/Icons';
 import { Skeleton, SkeletonArea } from '@/ui/Skeleton';
+import { useFeedAlbums, useFriendViews, type Report } from './FeedAlbums';
 import { FeedPanel, type FeedOwner } from './FeedPanel';
 import { FriendCardViewer } from './FriendCardViewer';
-import { numberLabel, valueParts } from './ProfileParts';
+import { valueParts } from './ProfileParts';
 import styles from './Page.module.css';
 import friends from './Friends.module.css';
 
 const MEMBER_FORMS: WordForms = ['участник', 'участника', 'участников'];
 
-type MembersState = { status: 'loading' } | { status: 'ready'; members: ClubMember[] } | { status: 'error'; message: string };
-
-/** Карты альбома друга для ленты: null — ещё грузятся, 'error' — не загрузились. */
-type AlbumViews = CardView[] | 'error' | null;
+/** Кого-то могли только что пригласить: список старше полуминуты «Друзья» перечитывают. */
+const LIST_FRESH = 30_000;
 
 /**
  * Друзья: слева лента «кто что добавил» с галереей карт, справа участники клуба
  * (число карт, стоимость альбома, витрина) и «Пригласить в клуб».
- * Список участников — одно чтение на участника, альбом каждого — из кэша браузера
- * с дочитыванием изменений (src/lib/friends.ts), цены — из общего кэша клуба.
+ * Список участников и альбом каждого видны сразу, какими были в прошлый раз, а изменения
+ * дочитываются следом (src/lib/club.ts), цены — из общего кэша клуба.
  * Лента собирается из тех же альбомов: строки участников отдают ей свои карты,
  * своих чтений у ленты нет.
  */
@@ -43,68 +40,24 @@ export function Friends() {
   usePageTitle('Друзья');
   const auth = useAuth();
   const myUid = auth.status === 'signed-in' ? auth.user.uid : null;
-  const [state, setState] = useState<MembersState>({ status: 'loading' });
-  // «Обновить» после ошибки читает список заново: чтение только по нажатию
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setState({ status: 'loading' });
-    clubMembers(binderDb()).then(
-      (members) => active && setState({ status: 'ready', members }),
-      (error: unknown) => active && setState({ status: 'error', message: friendsErrorMessage(error) }),
-    );
-    return () => {
-      active = false;
-    };
-  }, [attempt]);
-
-  const others = useMemo(
-    () => (state.status === 'ready' ? state.members.filter((member) => member.uid !== myUid) : []),
-    [state, myUid],
-  );
-  const [albums, setAlbums] = useState<Readonly<Record<string, AlbumViews>>>({});
-  const report = useCallback(
-    (uid: string, views: AlbumViews) => setAlbums((previous) => (previous[uid] === views ? previous : { ...previous, [uid]: views })),
-    [],
-  );
-  // Альбомы, которые не загрузились, перечитываются по «Обновить»: строка участника монтируется заново
-  const [albumAttempt, setAlbumAttempt] = useState<Readonly<Record<string, number>>>({});
+  const club = useClubMembers({ freshFor: LIST_FRESH });
+  const others = useMemo(() => (club.status === 'ready' ? club.value.filter((member) => member.uid !== myUid) : null), [club, myUid]);
+  const { sources, report, warning } = useFeedAlbums(others);
   const [open, setOpen] = useState<{ owner: FeedOwner; view: CardView } | null>(null);
   const mine = useOwned();
-
-  // Лента ждёт все альбомы, иначе события прыгали бы по мере загрузки
-  const loaded = others.every((member) => albums[member.uid] != null);
-  const sources = useMemo(
-    () =>
-      state.status === 'ready' && loaded
-        ? others.flatMap((member) => {
-            const views = albums[member.uid];
-            return Array.isArray(views) ? [{ owner: member, cards: views }] : [];
-          })
-        : null,
-    [state.status, loaded, others, albums],
-  );
-  const failed = others.filter((member) => albums[member.uid] === 'error');
-  const retryAlbums = () =>
-    setAlbumAttempt((previous) => {
-      const next = { ...previous };
-      for (const member of failed) next[member.uid] = (next[member.uid] ?? 0) + 1;
-      return next;
-    });
 
   const head = (
     <div className={friends.head}>
       <h1 className={styles.title}>Друзья</h1>
-      {state.status === 'ready' && (
+      {club.status === 'ready' && (
         <span className={styles.heroMeta}>
-          В клубе {formatInteger(state.members.length)} {pluralWord(state.members.length, MEMBER_FORMS)}
+          В клубе {formatInteger(club.value.length)} {pluralWord(club.value.length, MEMBER_FORMS)}
         </span>
       )}
     </div>
   );
 
-  if (state.status === 'error') {
+  if (club.status === 'error') {
     return (
       <>
         {head}
@@ -112,15 +65,15 @@ export function Friends() {
           variant="page"
           tone="error"
           title="Не получилось загрузить участников"
-          action={<Button onClick={() => setAttempt((value) => value + 1)}>Обновить</Button>}
+          action={<Button onClick={() => clubList.retry(CLUB)}>Обновить</Button>}
         >
-          {state.message}
+          {club.message}
         </EmptyState>
       </>
     );
   }
 
-  if (state.status === 'ready' && others.length === 0) {
+  if (others?.length === 0) {
     return (
       <>
         {head}
@@ -151,25 +104,11 @@ export function Friends() {
           showOwner
           onOpen={(owner, view) => setOpen({ owner, view })}
           empty="Когда друзья добавят карты в альбомы, они появятся здесь."
-          warning={
-            failed.length > 0 ? (
-              <>
-                <span>
-                  {failed.length === 1 ? 'Не загрузился альбом: ' : 'Не загрузились альбомы: '}
-                  {failed.map((member) => member.displayName).join(', ')}. Лента неполная.
-                </span>
-                <Button variant="link" className={friends.retry} onClick={retryAlbums}>
-                  Обновить
-                </Button>
-              </>
-            ) : null
-          }
+          warning={warning}
         />
         <aside className={friends.side}>
-          <MembersPanel loading={state.status === 'loading'}>
-            {others.map((member) => (
-              <FriendRow key={`${member.uid}:${albumAttempt[member.uid] ?? 0}`} member={member} onViews={report} />
-            ))}
+          <MembersPanel loading={!others}>
+            {others?.map((member) => <FriendRow key={member.uid} member={member} report={report} />)}
           </MembersPanel>
           <InviteCard />
         </aside>
@@ -222,15 +161,10 @@ function MembersPanel({ loading, children }: { loading: boolean; children: React
 
 /**
  * Строка участника: аватар, имя, с какого времени в клубе, число карт, стоимость и витрина.
- * Вся строка ведёт в профиль. Карты альбома отдаёт странице для ленты (onViews).
+ * Вся строка ведёт в профиль. Карты альбома отдаёт странице для ленты (report).
  */
-function FriendRow({ member, onViews }: { member: ClubMember; onViews: (uid: string, views: AlbumViews) => void }) {
-  const album = useFriendAlbum(member.uid);
-  const cards = album.status === 'ready' ? album.value : [];
-  const views = useCardViews(cards, album.status === 'ready');
-  useEffect(() => {
-    onViews(member.uid, album.status === 'error' ? 'error' : views);
-  }, [onViews, member.uid, album.status, views]);
+function FriendRow({ member, report }: { member: ClubMember; report: Report }) {
+  const { views, priced, problem } = useFriendViews(member.uid, report);
   const totals = views ? collectionTotals(views) : null;
   const value = totals ? valueParts(totals) : null;
   const showcase = pickShowcase(member.showcase, views ?? []);
@@ -243,14 +177,15 @@ function FriendRow({ member, onViews }: { member: ClubMember; onViews: (uid: str
           <Avatar src={member.photoURL} name={member.displayName} size={44} />
           <div className={friends.whoText}>
             <span className={friends.name}>{member.displayName}</span>
-            {album.status === 'error' ? (
+            {problem === 'failed' ? (
               <span className={friends.muted}>Альбом не загрузился</span>
             ) : totals && value ? (
               <span className={friends.stats}>
                 <span className={friends.statsMain}>
-                  {formatInteger(totals.copies)} {pluralWord(totals.copies, CARD_FORMS)} · {value.main}
+                  {formatInteger(totals.copies)} {pluralWord(totals.copies, CARD_FORMS)}
+                  {priced && ` · ${value.main}`}
                 </span>
-                {value.note && <span className={friends.muted}> {value.note}</span>}
+                {priced && value.note && <span className={friends.muted}> {value.note}</span>}
               </span>
             ) : (
               <Skeleton shape="text" width="9em" className={friends.muted} />
@@ -265,20 +200,9 @@ function FriendRow({ member, onViews }: { member: ClubMember; onViews: (uid: str
         {showcase.length > 0 && (
           // Превью витрины: подробности — в профиле, поэтому для чтения с экрана она скрыта
           <div className={friends.strip} aria-hidden="true">
-            {showcase.map((view) => {
-              const names = displayNames(view.name, view.englishName);
-              return (
-                <CardImage
-                  key={view.docId}
-                  image={view.image}
-                  limitless={view.limitless}
-                  art={viewArt(view)}
-                  thumb={view.thumb}
-                  name={names.primary}
-                  number={numberLabel(view)}
-                />
-              );
-            })}
+            {showcase.map((view) => (
+              <CardCover key={view.docId} view={view} />
+            ))}
           </div>
         )}
       </Link>

@@ -4,6 +4,9 @@ import { AuthGate } from '@/app/AuthGate';
 import { AdminPage } from '@/app/pages/AdminPage';
 import { Battle } from '@/app/pages/Battle';
 import { CardPage } from '@/app/pages/CardPage';
+import { CatalogPage } from '@/app/pages/catalog/CatalogPage';
+import { ListedCardPage } from '@/app/pages/catalog/ListedCardPage';
+import { SetPage } from '@/app/pages/catalog/SetPage';
 import { DeckBuilder } from '@/app/pages/DeckBuilder';
 import { Decks } from '@/app/pages/Decks';
 import { Friends } from '@/app/pages/Friends';
@@ -45,6 +48,9 @@ function Pages() {
         <Route path="/library" component={Library} />
         <Route path="/scan" component={ScanPage} />
         <Route path="/card/:id" component={CardPage} />
+        <Route path="/catalog" component={CatalogPage} />
+        <Route path="/catalog/:lang/:id" component={ListedCardPage} />
+        <Route path="/set/:lang/:id" component={SetPage} />
         <Route path="/friends" component={Friends} />
         <Route path="/u/:uid" component={Profile} />
         <Route path="/decks" component={Decks} />

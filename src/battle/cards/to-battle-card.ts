@@ -1,3 +1,4 @@
+import { listedEnglish } from '@/lib/atlas/listed';
 import { cardDetails } from '@/lib/card-details';
 import { catalog } from '@/lib/catalog';
 import { cnCatalog } from '@/lib/cn-catalog';
@@ -25,7 +26,7 @@ import { categoryOf, numberOf, parseDamage } from './parse';
  *   Limitless берётся, только если у японской пары под тем же кодом и номером то же здоровье,
  *   столько же атак и тот же урон (коды сетов у этих изданий японские, но это проверяется);
  * - китайские для КНР — выгрузка официальной базы (src/lib/cn-catalog.ts): атаки и тексты есть,
- *   но только по-китайски; английское имя карты — из PikaQian, если есть;
+ *   но только по-китайски; английское имя карты — из списка карт, а если его там нет — из PikaQian;
  * - язык other (похожая карта), карты «как есть» на других языках и без данных — source 'none':
  *   имя и, если есть, картинка, без атак.
  * Если база не ответила (нет связи), промис отклоняется с CatalogError('unavailable'):
@@ -220,7 +221,7 @@ async function build(docId: string, options: BattleCardOptions): Promise<BattleC
     return fromCatalogCard(card as unknown as Raw, { docId, source: 'tcgdex', ...(image ? { image } : {}) });
   }
   if (tcgdex === 'zh-cn') {
-    const englishName = await cnCatalog.englishName(cardId).catch(() => null);
+    const englishName = (await listedEnglish('zh-cn', cardId)) ?? (await cnCatalog.englishName(cardId).catch(() => null));
     const image = tcgdexImage(card.image);
     return fromCatalogCard(card as unknown as Raw, { docId, source: 'cn', textLang: 'zh-cn', englishName, ...(image ? { image } : {}) });
   }

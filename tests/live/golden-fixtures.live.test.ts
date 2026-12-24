@@ -15,7 +15,7 @@ vi.mock('@/lib/kv-cache', () => {
 });
 import { readingsFromLog } from '@/lib/deepseek';
 import { decide } from '@/lib/matching';
-import { candidatesOf } from '@/scan/useScan';
+import { candidatesOf } from '@/scan/identify';
 import { FIXTURES, PAGES, cardAt } from '../fixtures/scan/pages';
 
 /**
@@ -24,10 +24,14 @@ import { FIXTURES, PAGES, cardAt } from '../fixtures/scan/pages';
  * нет (его проверяет стенд .output/stand-real на самих фото), поэтому ожидание мягче, чем в сканере:
  * нужная печать узнана или есть среди вариантов и по HP не разошлась; карту, которой нет в базах,
  * сканер сам не выбирает. Любая правка сопоставления сначала проходит этот набор.
+ *
+ * Это запасной путь: сканер ищет в сети, только если списки карт (public/atlas) не открылись или карты в них нет.
+ * Списки на тех же чтениях проверяет tests/unit/scan-lists.test.ts, и страница 30th — только там: у китайской
+ * базы в сети поиска по имени нет, и по неверно прочитанному номеру она карту не находит.
  */
 const TIMEOUT = 90_000;
 
-for (const fixture of FIXTURES) {
+for (const fixture of FIXTURES.filter(({ page }) => page !== '30th')) {
   describe(`${fixture.page}, прогон ${fixture.run}`, () => {
     const cards = readingsFromLog(fixture.firstPass, fixture.secondPass);
     PAGES[fixture.page].forEach((line, row) =>

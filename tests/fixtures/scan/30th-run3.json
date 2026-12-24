@@ -1,0 +1,21 @@
+{
+  "page": "30th",
+  "run": "3",
+  "at": "2026-12-22T04:48:41.702Z",
+  "note": "Настоящие ответы DeepSeek (deepseek-flash) со стенда .output/stand-real: только текст. Подсказка с атаками, второй проход по одной вырезке.",
+  "firstPass": "{\"cards\":[{\"name\":\"太阳伊布ex\",\"englishName\":\"Espeon ex\",\"number\":\"028\",\"total\":\"30\",\"setCode\":\"PROMO\",\"language\":\"zh-cn\",\"holo\":true,\"hp\":260,\"type\":\"Psychic\",\"dexId\":196,\"illustrator\":null,\"attacks\":[{\"name\":\"日光打击\",\"englishName\":null}],\"box\":[70,250,470,960],\"confidence\":0.55},{\"name\":\"月亮伊布ex\",\"englishName\":\"Umbreon ex\",\"number\":\"029\",\"total\":\"30\",\"setCode\":\"PROMO\",\"language\":\"zh-cn\",\"holo\":true,\"hp\":270,\"type\":\"Darkness\",\"dexId\":197,\"illustrator\":null,\"attacks\":[{\"name\":\"月光之爪\",\"englishName\":null}],\"box\":[480,250,890,960],\"confidence\":0.55},{\"name\":\"\",\"englishName\":null,\"number\":\"105\",\"total\":\"103\",\"setCode\":null,\"language\":\"zh-cn\",\"holo\":true,\"hp\":null,\"type\":null,\"dexId\":null,\"illustrator\":null,\"attacks\":[],\"box\":[70,0,470,200],\"confidence\":0.3},{\"name\":\"\",\"englishName\":null,\"number\":\"121\",\"total\":\"103\",\"setCode\":null,\"language\":\"zh-cn\",\"holo\":true,\"hp\":null,\"type\":null,\"dexId\":null,\"illustrator\":null,\"attacks\":[],\"box\":[480,0,890,200],\"confidence\":0.3}]}",
+  "secondPass": [
+    {
+      "cards": [
+        0
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"太阳伊布ex\",\"englishName\":\"Espeon ex\",\"number\":\"030\",\"total\":\"190\",\"setCode\":\"CS6bC\",\"language\":\"zh-cn\",\"holo\":true,\"hp\":260,\"type\":\"Psychic\",\"dexId\":196,\"illustrator\":null,\"attacks\":[{\"name\":\"日光打击\",\"englishName\":\"Sunlight Strike\"}],\"confidence\":0.55}]}"
+    },
+    {
+      "cards": [
+        1
+      ],
+      "raw": "{\"cards\":[{\"index\":1,\"isCard\":true,\"name\":\"月亮伊布ex\",\"englishName\":\"Umbreon ex\",\"number\":\"029\",\"total\":\"30th-P\",\"setCode\":null,\"language\":\"zh-cn\",\"holo\":true,\"hp\":270,\"type\":\"Darkness\",\"dexId\":197,\"illustrator\":\"REND\",\"attacks\":[{\"name\":\"月光之爪\",\"englishName\":\"Moonlight Claw\"}],\"confidence\":0.85}]}"
+    }
+  ]
+}

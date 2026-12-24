@@ -157,10 +157,12 @@ describe('подсказки участников', () => {
 });
 
 describe('список подсказок', () => {
-  it('карты, «все в альбоме», если видны не все, потом участники', () => {
+  it('карты, «все в альбоме», если видны не все, потом участники и поиск по всем картам', () => {
     const items = suggestionItems({ cards: [pikachuEx], total: 3 }, { members: [members[1]!] });
-    expect(items.map((item) => item.key)).toEqual(['card:sv08-057', 'all', 'member:nika']);
-    expect(suggestionItems({ cards: [pikachuEx], total: 1 }, { members: [] }).map((item) => item.kind)).toEqual(['card']);
+    expect(items.map((item) => item.key)).toEqual(['card:sv08-057', 'all', 'member:nika', 'catalog']);
+    expect(suggestionItems({ cards: [pikachuEx], total: 1 }, { members: [] }).map((item) => item.kind)).toEqual(['card', 'catalog']);
+    // Ничего не нашлось: карту всё равно есть где искать дальше
+    expect(suggestionItems({ cards: [], total: 0 }, { members: [] }).map((item) => item.kind)).toEqual(['catalog']);
   });
 
   it('стрелки ходят по кругу', () => {
@@ -173,7 +175,7 @@ describe('список подсказок', () => {
   });
 
   it('строка для диктора', () => {
-    expect(resultsAnnouncement(0, 0)).toBe('Ничего не нашлось');
+    expect(resultsAnnouncement(0, 0)).toMatch(/ничего не нашлось\. Enter — искать среди всех карт/);
     expect(resultsAnnouncement(3, 0)).toMatch(/^Нашлось карточек: 3\./);
     expect(resultsAnnouncement(2, 1)).toMatch(/^Нашлось карточек: 2, участников: 1\./);
   });

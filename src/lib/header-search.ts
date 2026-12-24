@@ -3,7 +3,8 @@ import { albumOrder, cardNames, matchesQuery, queryTerms, searchKey, type AlbumC
 /**
  * Поиск в шапке вкладки: подсказки по своему альбому и по участникам клуба. Без интерфейса
  * и без сети. Совпадение карты — тот же matchesQuery, что у поиска в альбоме: Enter в шапке
- * открывает альбом с этим запросом, и там видны те же карты.
+ * открывает альбом с этим запросом, и там видны те же карты. Последней всегда стоит подсказка
+ * «Искать среди всех карт»: она ведёт в каталог, где есть и карты, которых в альбоме нет.
  */
 
 /** Сколько подсказок каждого вида видно под полем. */
@@ -62,11 +63,12 @@ export function memberSuggestions<T extends SearchMember>(
 export type SuggestionItem<C, M> =
   | { kind: 'card'; key: string; card: C }
   | { kind: 'all'; key: string; total: number }
-  | { kind: 'member'; key: string; member: M };
+  | { kind: 'member'; key: string; member: M }
+  | { kind: 'catalog'; key: string };
 
 /**
  * Порядок подсказок: карты, «Все найденные в альбоме» (если карт больше, чем видно),
- * потом участники.
+ * потом участники, последним — поиск по всем картам.
  */
 export function suggestionItems<C extends Pick<AlbumCard, 'docId'>, M extends SearchMember>(
   cards: { cards: readonly C[]; total: number },
@@ -76,6 +78,7 @@ export function suggestionItems<C extends Pick<AlbumCard, 'docId'>, M extends Se
     ...cards.cards.map((card) => ({ kind: 'card' as const, key: `card:${card.docId}`, card })),
     ...(cards.total > cards.cards.length ? [{ kind: 'all' as const, key: 'all', total: cards.total }] : []),
     ...members.members.map((member) => ({ kind: 'member' as const, key: `member:${member.uid}`, member })),
+    { kind: 'catalog' as const, key: 'catalog' },
   ];
 }
 
@@ -99,7 +102,7 @@ export function isTypingTarget(element: { tagName?: string; type?: string; isCon
 
 /** Строка для экранного диктора: сколько нашлось. */
 export function resultsAnnouncement(cards: number, members: number): string {
-  if (cards === 0 && members === 0) return 'Ничего не нашлось';
+  if (cards === 0 && members === 0) return 'В альбоме и среди участников клуба ничего не нашлось. Enter — искать среди всех карт.';
   const parts: string[] = [];
   if (cards > 0) parts.push(`карточек: ${cards}`);
   if (members > 0) parts.push(`участников: ${members}`);

@@ -227,7 +227,7 @@
 
 .skeletonGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 50% - 8px), 1fr));
   gap: 18px 16px;
 }
 

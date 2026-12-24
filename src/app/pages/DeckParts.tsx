@@ -10,9 +10,8 @@ import {
   type MouseEvent,
 } from 'react';
 import { Link } from 'wouter';
-import { binderDb } from '@/lib/db';
 import { DECK_SIZE, type DeckReport } from '@/lib/deck-rules';
-import { deleteDeck } from '@/lib/decks';
+import { removeDeck } from '@/lib/own-writes';
 import { cx } from '@/ui/cx';
 import { CheckIcon } from '@/ui/Icons';
 import { menuFocusTarget } from '@/ui/menu-keys';
@@ -101,7 +100,7 @@ function useDeleteDeck(uid: string, deckId: string, onDeleted?: () => void) {
     }
     setBusy(true);
     try {
-      await deleteDeck(binderDb(), uid, deckId);
+      await removeDeck(uid, deckId);
       onDeleted?.();
     } catch {
       setFailed(true);

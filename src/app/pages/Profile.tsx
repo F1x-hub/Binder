@@ -2,30 +2,38 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
+import { clubPerson, friendAlbums } from '@/lib/club';
 import { useOwned } from '@/lib/collection-state';
 import { CARD_FORMS, SET_FORMS, countLabel, formatInteger, pluralWord } from '@/lib/format';
 import { joinedLabel } from '@/lib/friends';
+import { groupBySet, sortCards } from '@/lib/library-filters';
 import { useMembership } from '@/lib/membership-state';
 import { MAX_SHOWCASE, pickShowcase, showcaseOf } from '@/lib/showcase';
-import { collectionTotals, useCardViews, type CardView } from '@/lib/useCardViews';
-import { useClubMember, useFriendAlbum } from '@/lib/useFriendAlbum';
+import { collectionTotals, useCardViewsState, type CardView } from '@/lib/useCardViews';
+import { useClubMember, useFriendAlbum } from '@/lib/useClub';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
+import { Chunks } from '@/ui/Chunks';
 import { Skeleton, SkeletonArea } from '@/ui/Skeleton';
 import { Crumbs } from '@/ui/Crumbs';
 import { cx } from '@/ui/cx';
 import { PencilIcon, PlusIcon, UserIcon } from '@/ui/Icons';
 import { FeedPanel, type FeedOwner } from './FeedPanel';
 import { FriendCardViewer } from './FriendCardViewer';
-import { CardTile, Stat, byPrice, groupBySet, valueParts } from './ProfileParts';
+import { CAPTION, CardTile, Stat, byPrice, valueParts } from './ProfileParts';
 import { ProfileEditor } from './ProfileEditor';
 import { ShowcaseEditor } from './ShowcaseEditor';
 import page from './Page.module.css';
 import styles from './Profile.module.css';
 
+/** Сколько первых сетов коллекции нарисовать сразу, остальные — когда до них докрутят. */
+const EAGER_SETS = 4;
+
 /** Сколько карт показывать в «Нет у тебя»: самые дорогие. */
 const MISSING_LIMIT = 12;
+
+const NO_CARDS: never[] = [];
 
 /**
  * Профиль участника по макету Profile: шапка с числами, витрина и альбом, справа — лента
@@ -36,12 +44,10 @@ const MISSING_LIMIT = 12;
 export function Profile() {
   const { uid } = useParams<{ uid: string }>();
   const auth = useAuth();
-  // «Обновить» после ошибки монтирует профиль друга заново: документ и альбом читаются ещё раз
-  const [attempt, setAttempt] = useState(0);
   const myUid = auth.status === 'signed-in' ? auth.user.uid : null;
   if (!myUid) return null;
   if (uid === 'me' || uid === myUid) return <MyProfile uid={myUid} />;
-  return <FriendProfile key={`${uid}:${attempt}`} uid={uid} onRetry={() => setAttempt((value) => value + 1)} />;
+  return <FriendProfile key={uid} uid={uid} />;
 }
 
 function MyProfile({ uid }: { uid: string }) {
@@ -51,7 +57,7 @@ function MyProfile({ uid }: { uid: string }) {
   const member = membership.status === 'member' ? membership.member : null;
   const user = auth.status === 'signed-in' ? auth.user : null;
   const { cards, byId, ready, error, retry } = useOwned();
-  const views = useCardViews(cards, ready);
+  const { views, pricesLoading } = useCardViewsState(cards, ready);
   const [editing, setEditing] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const showcase = showcaseOf(member);
@@ -71,6 +77,7 @@ function MyProfile({ uid }: { uid: string }) {
         albumError={error}
         onRetry={retry}
         views={views}
+        priced={!pricesLoading}
         showcase={showcase}
         onEditShowcase={() => setEditing(true)}
         onEditProfile={member ? () => setEditingProfile(true) : undefined}
@@ -100,10 +107,14 @@ function MyProfile({ uid }: { uid: string }) {
 
 const cardHref = (view: CardView) => `/card/${encodeURIComponent(view.docId)}`;
 
-function FriendProfile({ uid, onRetry }: { uid: string; onRetry: () => void }) {
+function FriendProfile({ uid }: { uid: string }) {
+  const onRetry = () => {
+    clubPerson.retry(uid);
+    friendAlbums.retry(uid);
+  };
   const member = useClubMember(uid);
   const album = useFriendAlbum(uid);
-  const views = useCardViews(album.status === 'ready' ? album.value : [], album.status === 'ready');
+  const { views, pricesLoading } = useCardViewsState(album.status === 'ready' ? album.value : NO_CARDS, album.status === 'ready');
   const mine = useOwned();
   const [open, setOpen] = useState<CardView | null>(null);
   const person = member.status === 'ready' ? member.value : null;
@@ -132,10 +143,10 @@ function FriendProfile({ uid, onRetry }: { uid: string; onRetry: () => void }) {
     );
   }
 
-  // Карты витрины уже стоят выше: в «Нет у тебя» — только остальные карты альбома
+  // Карты витрины уже стоят выше: в «Нет у тебя» — только остальные карты альбома, и дорогие первыми, когда цены известны
   const showcased = new Set(person.showcase);
   const missing =
-    mine.ready && views ? views.filter((view) => !mine.byId.has(view.docId) && !showcased.has(view.docId)).sort(byPrice) : null;
+    mine.ready && views && !pricesLoading ? views.filter((view) => !mine.byId.has(view.docId) && !showcased.has(view.docId)).sort(byPrice) : null;
 
   return (
     <>
@@ -151,6 +162,7 @@ function FriendProfile({ uid, onRetry }: { uid: string; onRetry: () => void }) {
         albumError={album.status === 'error' ? album.message : null}
         onRetry={onRetry}
         views={views}
+        priced={!pricesLoading}
         showcase={person.showcase}
         tile={(view) => <CardTile view={view} onOpen={() => setOpen(view)} />}
         feed={
@@ -197,6 +209,8 @@ type ViewProps = {
   /** «Обновить» после ошибки альбома */
   onRetry?: () => void;
   views: CardView[] | null;
+  /** Цены карт уже известны: до этого сумма была бы неполной */
+  priced: boolean;
   showcase: string[];
   onEditShowcase?: () => void;
   /** «Изменить профиль»: имя и фото (только свой профиль) */
@@ -217,6 +231,7 @@ function ProfileView({
   albumError,
   onRetry,
   views,
+  priced,
   showcase,
   onEditShowcase,
   onEditProfile,
@@ -328,7 +343,7 @@ function ProfileView({
                   </div>
                 </SkeletonArea>
               )}
-              {groupBySet(loaded).map((group) => (
+              {groupBySet(sortCards(loaded, 'number')).map((group, index) => (
                 <section key={group.key} className={styles.panel} aria-label={group.set.primary}>
                   <div className={styles.panelHead}>
                     <h2 className={styles.setName} lang={group.set.lang}>
@@ -343,9 +358,9 @@ function ProfileView({
                     {group.note && <span className={styles.muted}>{group.note}</span>}
                   </div>
                   <div className={styles.cards}>
-                    {group.cards.map((view) => (
-                      <div key={view.docId}>{tile(view)}</div>
-                    ))}
+                    <Chunks items={group.cards} eager={index < EAGER_SETS} blank={{ as: 'div', caption: CAPTION }}>
+                      {(view) => <div key={view.docId}>{tile(view)}</div>}
+                    </Chunks>
                   </div>
                 </section>
               ))}
@@ -371,7 +386,7 @@ function ProfileView({
         </div>
         <div className={styles.stats}>
           <Stat value={totals ? formatInteger(totals.copies) : pending} label={totals ? pluralWord(totals.copies, CARD_FORMS) : 'карточек'} />
-          <Stat value={value?.main ?? pending} label="стоимость" note={value?.note} />
+          <Stat value={value && priced ? value.main : pending} label="стоимость" note={priced ? value?.note : null} />
           <Stat value={totals ? formatInteger(totals.sets) : pending} label={totals ? pluralWord(totals.sets, SET_FORMS) : 'сетов'} />
         </div>
         {mine && (onEditProfile || canEditShowcase) && (

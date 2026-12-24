@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findByStats, findCandidates } from '@/lib/catalog';
 import { decide, type DetectedCard } from '@/lib/matching';
-import { misreadNote, nameMisread } from '@/scan/useScan';
+import { misreadNote, nameMisread } from '@/scan/identify';
 
 /**
  * Страницы биндера владельца, настоящий скан 22 ноября 2026: npm run test:live.

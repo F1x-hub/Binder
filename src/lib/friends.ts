@@ -3,7 +3,7 @@ import {
   collection,
   getCountFromServer,
   getDoc,
-  getDocs,
+  getDocsFromServer,
   query,
   where,
   type DocumentData,
@@ -49,9 +49,12 @@ export function byName(a: Pick<ClubMember, 'displayName'>, b: Pick<ClubMember, '
   return collator.compare(a.displayName, b.displayName);
 }
 
-/** Все участники клуба по имени: одно чтение на участника. Правила пускают к списку только участников. */
+/**
+ * Все участники клуба по имени: одно чтение на участника. Правила пускают к списку только участников.
+ * Ответ — только с сервера: без связи getDocs отдал бы пустой список, будто в клубе никого нет.
+ */
 export async function clubMembers(db: Firestore): Promise<ClubMember[]> {
-  const snapshot = await getDocs(collection(db, 'members'));
+  const snapshot = await getDocsFromServer(collection(db, 'members'));
   return snapshot.docs.map((item) => clubMemberFrom(item.id, item.data())).sort(byName);
 }
 
@@ -177,7 +180,7 @@ export async function loadAlbum(
   if (isCachedAlbum(saved) && now - saved.fullAt < FULL_READ_EVERY) {
     // «>=», а не «>»: последняя карта прочитается ещё раз, но это стоит столько же, сколько пустой ответ
     const [changed, total] = await Promise.all([
-      getDocs(query(cards, where('updatedAt', '>=', new Timestamp(...saved.synced)))),
+      getDocsFromServer(query(cards, where('updatedAt', '>=', new Timestamp(...saved.synced)))),
       getCountFromServer(cards),
     ]);
     const merged = mergeAlbum(
@@ -195,7 +198,7 @@ export async function loadAlbum(
     }
   }
 
-  const snapshot = await getDocs(cards);
+  const snapshot = await getDocsFromServer(cards);
   const album = mergeAlbum(
     { fullAt: now, synced: EPOCH, cards: {} },
     snapshot.docs.map((item) => ({ id: item.id, data: item.data() })),
@@ -209,20 +212,4 @@ export function friendsErrorMessage(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === 'permission-denied') return 'Нет доступа. Возможно, участие в клубе закончилось: обнови страницу.';
   return 'Не получилось загрузить данные клуба. Проверь интернет и обнови страницу.';
-}
-
-const RECENT_MS = 60 * 1000;
-const recent = new Map<string, { at: number; task: Promise<OwnedCard[]> }>();
-
-/**
- * Альбом друга для страниц: со страницы «Друзья» в профиль и обратно за минуту
- * альбом второй раз не читается. Неудачная загрузка не запоминается.
- */
-export function friendAlbum(db: Firestore, uid: string): Promise<OwnedCard[]> {
-  const hit = recent.get(uid);
-  if (hit && Date.now() - hit.at < RECENT_MS) return hit.task;
-  const task = loadAlbum(db, uid);
-  recent.set(uid, { at: Date.now(), task });
-  task.catch(() => recent.delete(uid));
-  return task;
 }

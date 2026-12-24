@@ -1,6 +1,8 @@
+import type { CatalogFacts } from '@/lib/atlas/input';
 import { cacheGet, cachePut, cached } from '@/lib/kv-cache';
 import { englishNameOf } from '@/lib/limitless';
 import { localIdVariants, normalizeNumber, sameNumber } from '@/lib/matching';
+import { rarityOf } from '@/lib/rarity';
 import { CatalogError, type CardBrief, type CardDetail, type SetBrief, type SetDetail } from '@/lib/tcgdex';
 
 /**
@@ -100,6 +102,8 @@ export type KoCard = {
   localId: string;
   name: string;
   image?: string;
+  /** Имя той же карты в японском издании, если выгрузка его знает */
+  japanese?: string;
   facts: Record<string, unknown>;
 };
 
@@ -125,30 +129,6 @@ const TYPES: Record<string, string> = {
   colorless: 'Colorless',
 };
 
-const RARITIES: Record<string, string> = {
-  C: 'Common',
-  U: 'Uncommon',
-  R: 'Rare',
-  RR: 'Double Rare',
-  RRR: 'Triple Rare',
-  PR: 'Promo',
-  TR: 'Trainer Rare',
-  AR: 'Art Rare',
-  SAR: 'Special Art Rare',
-  SR: 'Super Rare',
-  SSR: 'Shiny Super Rare',
-  S: 'Shiny Rare',
-  HR: 'Hyper Rare',
-  UR: 'Ultra Rare',
-  MUR: 'Mega Ultra Rare',
-  FUR: 'Full Art Ultra Rare',
-  CHR: 'Character Rare',
-  CSR: 'Character Super Rare',
-  K: 'Radiant Rare',
-  A: 'ACE SPEC Rare',
-  ACE: 'ACE SPEC Rare',
-};
-
 /** Редкости, у которых обычная печать — голо (у остальных есть обычная и реверс). */
 const PLAIN_RARITIES = new Set(['', 'C', 'U', 'R']);
 
@@ -156,12 +136,15 @@ const STAGES: Record<string, string> = {
   basic: 'Basic',
   stage1: 'Stage1',
   stage2: 'Stage2',
-  기본: 'Basic',
-  '1진화': 'Stage1',
-  '2진화': 'Stage2',
-  BREAK진화: 'BREAK',
-  복원: 'Restored',
 };
+
+/** Вид покемона в type-null: стадия («V진화», «레벨업») или стадия вместе с именем («1진화 포켓몬더스트나[P]»). */
+const POKEMON_TYPE = /^(?:Pok[eé]mon$|V진화|V-UNION|레벨업|복원|기본 포켓몬|[12]진화 포켓몬)/;
+
+const TYPENULL_STAGES: ReadonlyArray<[RegExp, string]> = [
+  [/^V-UNION/, 'V-UNION'], [/^BREAK/, 'BREAK'], [/^M진화/, 'MEGA'], [/^레벨업/, 'LEVEL-UP'], [/^복원/, 'RESTORED'],
+  [/^2진화/, 'Stage2'], [/^1진화/, 'Stage1'], [/^기본/, 'Basic'],
+];
 
 const TRAINER_TYPES: Record<string, string> = {
   item: 'Item',
@@ -170,6 +153,7 @@ const TRAINER_TYPES: Record<string, string> = {
   tool: 'Tool',
   아이템: 'Item',
   서포트: 'Supporter',
+  서포터: 'Supporter',
   스타디움: 'Stadium',
   '포켓몬의 도구': 'Tool',
 };
@@ -230,7 +214,7 @@ export function cedricFacts(set: CedricSet, card: CedricCard): Record<string, un
   else if (card.stage === 'special-energy') facts.energyType = 'Special';
   if (typeof card.hp === 'number' && card.hp > 0) facts.hp = card.hp;
   const rarity = (card.rarity ?? '').trim();
-  if (rarity) facts.rarity = RARITIES[rarity] ?? rarity;
+  if (rarity) facts.rarity = rarityOf(rarity) ?? rarity;
   const illustrator = text(card.illustrator);
   if (illustrator) facts.illustrator = illustrator;
   if (set.regulation && /^[A-Z]$/.test(set.regulation)) facts.regulationMark = set.regulation;
@@ -238,20 +222,33 @@ export function cedricFacts(set: CedricSet, card: CedricCard): Record<string, un
   return facts;
 }
 
+/** Имя без пометок выгрузки: «_x000D_», знак нулевой ширины, клеймо Team Plasma слитно с именем («더스트나플라스마단»); Prism Star — знаком, как на карте. */
+export const typenullName = (name: string): string =>
+  name.replace(/_x000D_|[\u200b-\u200d\ufeff]/g, '').replace(/(?<=\S)플라스마단$/, '').replace(/\(프리즘스타\)(?:\[[^\]]*\])?$/, ' ◇').replace(/\s+/g, ' ').trim();
+
+/** Категория карты type-null со стадией покемона, видом тренера или энергии. Имя бывает и в виде тренера: «서포트게치스[P]». */
+export function typenullKind({ card_type, stage, name }: Pick<TypenullCard, 'card_type' | 'stage' | 'name'>): Pick<CatalogFacts, 'category' | 'stage' | 'trainerType' | 'energyType'> {
+  const type = (card_type ?? '').trim();
+  if (POKEMON_TYPE.test(type)) {
+    const text = stage?.trim() || type;
+    const known = /^V진화/.test(text) ? (/VSTAR$/i.test(name ?? '') ? 'VSTAR' : 'VMAX') : TYPENULL_STAGES.find(([pattern]) => pattern.test(text))?.[1];
+    return { category: 'Pokemon', ...(known ? { stage: known } : {}) };
+  }
+  if (type.includes('에너지')) return { category: 'Energy', energyType: type.startsWith('기본') ? 'Normal' : 'Special' };
+  const trainerType = Object.keys(TRAINER_TYPES).find((key) => type.startsWith(key));
+  return type ? { category: 'Trainer', ...(trainerType ? { trainerType: TRAINER_TYPES[trainerType] } : {}) } : {};
+}
+
 function typesOf(card: TypenullCard): string[] {
   return (card.types_en ?? card.types ?? []).map((type) => TYPES[type.toLowerCase()] ?? type).filter(Boolean);
 }
 
 export function typenullFacts(card: TypenullCard, reverse: boolean): Record<string, unknown> {
-  const facts: Record<string, unknown> = {};
-  const kind = (card.card_type ?? '').trim();
-  const category = kind === 'Pokémon' || kind === 'Pokemon' ? 'Pokemon' : kind.includes('에너지') ? 'Energy' : kind ? 'Trainer' : undefined;
-  if (category) facts.category = category;
+  const facts: Record<string, unknown> = typenullKind(card);
+  const { category } = facts;
   if (category === 'Pokemon') {
     const types = typesOf(card);
     if (types.length > 0) facts.types = types.slice(0, 2);
-    const stage = card.stage ? (STAGES[card.stage.trim()] ?? card.stage.trim()) : undefined;
-    if (stage) facts.stage = stage;
     if (typeof card.hp === 'number' && card.hp > 0) facts.hp = card.hp;
     const abilities = (card.ability ?? []).flatMap((item) => (item.name ? [{ type: 'Ability', name: item.name, effect: text(item.effect) ?? '' }] : []));
     if (abilities.length > 0) facts.abilities = abilities;
@@ -275,15 +272,9 @@ export function typenullFacts(card: TypenullCard, reverse: boolean): Record<stri
     if (typeof card.retreat === 'number') facts.retreat = card.retreat;
     const description = text(card.flavor_text);
     if (description) facts.description = description;
-  } else if (category === 'Trainer') {
-    if (TRAINER_TYPES[kind]) facts.trainerType = TRAINER_TYPES[kind];
-    if (text(card.effect)) facts.effect = text(card.effect);
-  } else if (category === 'Energy') {
-    facts.energyType = kind.startsWith('기본') ? 'Normal' : 'Special';
-    if (text(card.effect)) facts.effect = text(card.effect);
-  }
+  } else if (text(card.effect)) facts.effect = text(card.effect);
   const rarity = (card.rarity ?? '').trim();
-  if (rarity) facts.rarity = RARITIES[rarity] ?? rarity;
+  if (rarity) facts.rarity = rarityOf(rarity) ?? rarity;
   const illustrator = (card.author ?? []).filter(Boolean).join(', ');
   if (illustrator) facts.illustrator = illustrator;
   if (card.regulation && /^[A-Z]$/.test(card.regulation)) facts.regulationMark = card.regulation;
@@ -303,7 +294,11 @@ export function cedricSet(raw: CedricSet): KoSet {
     if (seen.has(cardId)) continue;
     seen.add(cardId);
     const image = cedricImage({ ...raw, expansionMark: id }, card);
-    cards.push({ id: cardId, setId: id, localId: number, name: (card.nameKo ?? '').trim(), ...(image ? { image } : {}), facts: cedricFacts(raw, card) });
+    const japanese = card.nameJa?.trim();
+    cards.push({
+      id: cardId, setId: id, localId: number, name: (card.nameKo ?? '').trim(),
+      ...(image ? { image } : {}), ...(japanese ? { japanese } : {}), facts: cedricFacts(raw, card),
+    });
   }
   return {
     id,
@@ -315,12 +310,26 @@ export function cedricSet(raw: CedricSet): KoSet {
   };
 }
 
-/** Карта type-null в карту каталога. */
+/** Сеты, где выгрузка пишет тренерам японские номера: в Корее они стоят по своему алфавиту. */
+const JAPANESE_NUMBERS = new Set(['cp4', 'g+k', 'sm2plus', 'sm3plus', 'sm4plus', 'xy8b', 'xy8r']);
+
+/** Номер, который напечатан на карте: у тренеров таких сетов его знает имя картинки («CP4_102.jpg»). */
+export function printedNumber(setId: string, raw: Pick<TypenullCard, 'number' | 'card_type' | 'img'>): string {
+  const number = raw.number?.trim() ?? '';
+  // Восемь карт второй колоды коробки, с 001/038 по 008/038, выгрузка записала продолжением первой
+  if (setId === 'SMI' && Number(number) > 110) return String(Number(number) - 110).padStart(3, '0');
+  if (!number || !JAPANESE_NUMBERS.has(setId) || POKEMON_TYPE.test(raw.card_type ?? '')) return number;
+  const file = Number(/_0*(\d+)\.\w+$/.exec(raw.img ?? '')?.[1]);
+  // У sm2plus картинки зеркальных печатей продолжают счёт сета: 106 — это 046
+  return file ? String(setId === 'sm2plus' && file > 66 ? file - 60 : file).padStart(3, '0') : number;
+}
+
+/** Карта type-null в карту каталога. ID — по номеру выгрузки: так называется файл карты, и под ним она лежит в альбомах. */
 export function typenullCard(setId: string, raw: TypenullCard, reverse: boolean): KoCard | null {
   const number = raw.number?.trim();
   if (!number || !raw.name) return null;
   const image = typenullImage(raw.img);
-  return { id: koCardId(setId, number), setId, localId: number, name: raw.name.trim(), ...(image ? { image } : {}), facts: typenullFacts(raw, reverse) };
+  return { id: koCardId(setId, number), setId, localId: printedNumber(setId, raw), name: typenullName(raw.name), ...(image ? { image } : {}), facts: typenullFacts(raw, reverse) };
 }
 
 function compareNumbers(a: string, b: string): number {
@@ -475,10 +484,10 @@ function loadSet(ref: KoSetRef): Promise<KoSet> {
 export type KoHit = { card: KoCard; setName: string; official: number; releaseDate: string | null };
 
 /**
- * Карта по коду сета и номеру. У сета ce-dric это весь сет одним файлом, у type-null — один
+ * Карта по коду сета и номеру в выгрузке. У сета ce-dric это весь сет одним файлом, у type-null — один
  * файл карты: сканеру не нужно грузить сотни файлов ради одной карты.
  */
-async function findCard(setCode: string, number: string): Promise<KoHit | null> {
+async function readCard(setCode: string, number: string): Promise<KoHit | null> {
   const ref = await findRef(setCode);
   if (!ref) return null;
   if (ref.source === 'cedric') {
@@ -491,8 +500,9 @@ async function findCard(setCode: string, number: string): Promise<KoHit | null> 
     const card = raw && typenullCard(ref.id, raw, false);
     if (!card) continue;
     const total = Number(normalizeNumber(raw.set_total ?? ''));
+    // Второй файл номера — зеркальная печать, но в наборах из двух колод («MG») под ним другая карта
     const mirror = await typenullFile(ref.id, `${file}-2`).catch(() => null);
-    if (mirror) card.facts = typenullFacts(raw, true);
+    if (mirror && mirror.name === raw.name && mirror.hp === raw.hp) card.facts = typenullFacts(raw, true);
     return { card, setName: raw.set_full_name?.trim() || ref.id, official: Number.isFinite(total) && total > 0 ? total : 0, releaseDate: null };
   }
   return null;
@@ -532,19 +542,24 @@ export function koCardDetail(hit: KoHit): CardDetail {
 export const koCatalog = {
   /** Сеты без числа карт: оно известно только после загрузки сета */
   sets: async (): Promise<SetBrief[]> => (await setRefs()).map((ref) => ({ id: ref.id, name: ref.id, cardCount: { official: 0, total: 0 } })),
-  set: async (id: string): Promise<SetDetail> => {
+  set: async (id: string): Promise<SetDetail> => koSetDetail(await koCatalog.full(id)),
+  /** Сет со сведениями о картах: HP, атаки, художники */
+  full: async (id: string): Promise<KoSet> => {
     const ref = await findRef(id);
     if (!ref) throw new CatalogError('not-found');
-    return koSetDetail(await loadSet(ref));
+    return loadSet(ref);
   },
   card: async (id: string): Promise<CardDetail> => {
     const parts = splitKoId(id);
-    const hit = parts ? await findCard(parts.setId, parts.number) : null;
+    const hit = parts ? await readCard(parts.setId, parts.number) : null;
     if (!hit || hit.card.id !== id) throw new CatalogError('not-found');
     return koCardDetail(hit);
   },
-  /** Карта по коду сета и номеру с названием сета и официальным числом карт; null — такой нет */
-  find: findCard,
+  /** Карта по коду сета и напечатанному номеру с названием сета и официальным числом карт; null — такой нет */
+  find: async (setCode: string, number: string): Promise<KoHit | null> => {
+    const hit = await readCard(setCode, number);
+    return hit && sameNumber(hit.card.localId, number) ? hit : null;
+  },
   /** Английское имя: у японской пары под тем же кодом сета и номером (перевод Limitless) */
   englishName: async (id: string): Promise<string | null> => {
     const parts = splitKoId(id);

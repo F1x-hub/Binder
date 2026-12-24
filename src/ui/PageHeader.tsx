@@ -1,4 +1,3 @@
-import type { User } from 'firebase/auth/web-extension';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { HeaderSearch } from '@/app/HeaderSearch';
@@ -6,6 +5,7 @@ import { isAdminRole } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-state';
 import type { Member } from '@/lib/membership';
 import { MembershipProvider, useMembership } from '@/lib/membership-state';
+import type { SessionUser } from '@/lib/start';
 import { leaveBinder } from '@/settings/leave';
 import { Avatar } from '@/ui/Avatar';
 import { Brand } from '@/ui/Brand';
@@ -77,7 +77,7 @@ function useHeaderHeight() {
   return ref;
 }
 
-function MemberHeader({ user, location }: { user: User; location: string }) {
+function MemberHeader({ user, location }: { user: SessionUser; location: string }) {
   const membership = useMembership();
   const member = membership.status === 'member';
   return (
@@ -120,7 +120,7 @@ function menuItems(group: HTMLElement | null): HTMLElement[] {
  * поэтому Esc, клик мимо меню и возврат фокуса на кнопку работают без своего кода.
  * Свой код: вход в меню с клавиатуры, Home/End, закрытие при уходе фокуса и после выбора пункта.
  */
-function AccountMenu({ user, member, location }: { user: User; member: Member | null; location: string }) {
+function AccountMenu({ user, member, location }: { user: SessionUser; member: Member | null; location: string }) {
   const triggerId = useId();
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);

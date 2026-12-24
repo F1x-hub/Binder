@@ -41,9 +41,8 @@ describe('покрытие английских имён сетов', () => {
       ...(await list('type-null/PTCG-database/contents/data_ko')).filter((entry) => entry.type === 'dir').map((entry) => entry.name),
       ...(await list('ce-dric/pokecard-kr/contents/src/data/sets')).flatMap((entry) => (entry.name.endsWith('.json') ? [entry.name.slice(0, -5)] : [])),
     ];
-    // «none» и «no_set» — не сеты, а карты без сета
-    const real = ids.filter((id) => id !== 'none' && id !== 'no_set');
-    expect(coverage('ko', real.map((id) => ({ id, name: id })))).toBeLessThanOrEqual(5);
+    // «none» — не сет, а карты без сета
+    expect(coverage('ko', ids.filter((id) => id !== 'none').map((id) => ({ id, name: id })))).toBeLessThanOrEqual(5);
   });
 
   it('списки для новых сетов читаются', async () => {

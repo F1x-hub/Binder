@@ -1,9 +1,9 @@
-import type { User } from 'firebase/auth/web-extension';
 import { useState } from 'react';
 import { signOutOfBinder } from '@/lib/auth';
 import { AuthProvider, useAuth } from '@/lib/auth-state';
-import { CollectionProvider, useOwned } from '@/lib/collection-state';
+import { CollectionProvider } from '@/lib/collection-state';
 import { MembershipProvider, useMembership } from '@/lib/membership-state';
+import type { SessionUser } from '@/lib/start';
 import { openAppFromPopup } from '@/lib/tabs';
 import { useTheme } from '@/lib/useTheme';
 import type { ThemeId } from '@/theme/themes';
@@ -56,7 +56,7 @@ function PopupScreens() {
 }
 
 type MemberScreensProps = {
-  user: User;
+  user: SessionUser;
   screen: Screen;
   onScreen: (screen: Screen) => void;
   theme: ThemeId;
@@ -77,7 +77,12 @@ function MemberScreens({ user, screen, onScreen, theme, onTheme, onSignOut }: Me
   return (
     <CollectionProvider uid={user.uid}>
       {screen.name === 'scan' && (
-        <PopupScan uid={user.uid} files={screen.files} onBack={() => onScreen({ name: 'home' })} />
+        <ScanFlow
+          uid={user.uid}
+          initialFiles={screen.files}
+          onBack={() => onScreen({ name: 'home' })}
+          onOpenAlbum={() => void openAppFromPopup('/library')}
+        />
       )}
       {screen.name === 'settings' && (
         <Settings
@@ -93,19 +98,6 @@ function MemberScreens({ user, screen, onScreen, theme, onTheme, onSignOut }: Me
         <Home onScan={(files) => onScreen({ name: 'scan', files })} onSettings={() => onScreen({ name: 'settings' })} />
       )}
     </CollectionProvider>
-  );
-}
-
-function PopupScan({ uid, files, onBack }: { uid: string; files?: File[]; onBack: () => void }) {
-  const { byId } = useOwned();
-  return (
-    <ScanFlow
-      uid={uid}
-      owned={byId}
-      initialFiles={files}
-      onBack={onBack}
-      onOpenAlbum={() => void openAppFromPopup('/library')}
-    />
   );
 }
 

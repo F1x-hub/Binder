@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import { viewArt } from '@/lib/card-art';
+import { viewNumber } from '@/lib/card-number';
 import { buildFeed, groupTitle, type FeedEvent, type FeedSource } from '@/lib/feed';
 import { countLabel, timeAgo, type WordForms } from '@/lib/format';
 import type { ClubMember } from '@/lib/friends';
@@ -9,11 +9,10 @@ import { displayNames } from '@/lib/names';
 import { setNames } from '@/lib/set-names';
 import type { CardView } from '@/lib/useCardViews';
 import { Avatar } from '@/ui/Avatar';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { ChevronDownIcon } from '@/ui/Icons';
 import { Skeleton, SkeletonArea } from '@/ui/Skeleton';
 import { cx } from '@/ui/cx';
-import { numberLabel } from './ProfileParts';
 import styles from './FeedPanel.module.css';
 
 export type FeedOwner = Pick<ClubMember, 'uid' | 'displayName' | 'photoURL'>;
@@ -39,7 +38,7 @@ function setLabel(view: CardView): string | null {
 
 /** «MBG · 003/021», «Surging Sparks · 238/191». */
 function cardDetail(view: CardView): string {
-  return [setLabel(view), numberLabel(view)].filter(Boolean).join(' · ');
+  return [setLabel(view), viewNumber(view)].filter(Boolean).join(' · ');
 }
 
 /** Текущее время раз в минуту: «только что» само становится «2 минуты назад». */
@@ -209,21 +208,11 @@ function FeedRow({ event, now, showOwner, href, onOpen, expanded, onToggle }: Ro
   const thumbs = (
     // Миниатюры только для глаз: имя карты уже есть в тексте события
     <span className={styles.stack} style={{ '--n': stack.length } as CSSProperties} aria-hidden="true">
-      {stack.map((view, index) => {
-        const thumbNames = displayNames(view.name, view.englishName);
-        return (
-          <span key={view.docId} className={styles.thumb} style={{ '--i': index, zIndex: STACK - index } as CSSProperties}>
-            <CardImage
-              image={view.image}
-              limitless={view.limitless}
-              art={viewArt(view)}
-              thumb={view.thumb}
-              name={thumbNames.primary}
-              number={numberLabel(view)}
-            />
-          </span>
-        );
-      })}
+      {stack.map((view, index) => (
+        <span key={view.docId} className={styles.thumb} style={{ '--i': index, zIndex: STACK - index } as CSSProperties}>
+          <CardCover view={view} />
+        </span>
+      ))}
     </span>
   );
 
@@ -287,11 +276,8 @@ function FeedRow({ event, now, showOwner, href, onOpen, expanded, onToggle }: Ro
 /** Карта раскрытого события: своя ведёт на страницу карточки, чужая открывает просмотр. */
 function GroupTile({ view, href, onOpen }: { view: CardView; href?: (view: CardView) => string; onOpen?: () => void }) {
   const names = displayNames(view.name, view.englishName);
-  const number = numberLabel(view);
-  const image = (
-    <CardImage image={view.image} limitless={view.limitless} art={viewArt(view)} thumb={view.thumb} name={names.primary} number={number} />
-  );
-  const label = `${names.primary}, ${number}`;
+  const image = <CardCover view={view} />;
+  const label = `${names.primary}, ${viewNumber(view)}`;
   return href ? (
     <Link href={href(view)} className={styles.tile} aria-label={`${label}: открыть карточку`} title={names.primary}>
       {image}

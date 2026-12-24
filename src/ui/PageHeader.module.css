@@ -59,6 +59,34 @@
   box-shadow: inset 0 -2px 0 var(--on-header);
 }
 
+/* Окно поуже: пять разделов, поиск и аккаунт ещё помещаются в одну строку */
+@media (max-width: 960px) {
+  .inner {
+    column-gap: 16px;
+  }
+
+  .navLink {
+    padding: 0 8px;
+  }
+}
+
+/* Узкое окно: все разделы в одну строку */
+@media (max-width: 560px) {
+  .inner {
+    padding: 10px 16px;
+  }
+
+  .nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .navLink {
+    padding: 0 6px;
+  }
+}
+
 .end {
   margin-left: auto;
   display: flex;

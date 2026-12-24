@@ -161,6 +161,40 @@
   background: var(--line);
 }
 
+/* Эта же карта другой версии или на другом языке: ссылка на её страницу */
+.others {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.other {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.other > :first-child {
+  flex: 1;
+}
+
+.other > svg {
+  color: var(--muted);
+}
+
+.other:hover > :first-child {
+  text-decoration: underline;
+}
+
+.other:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-inner);
+}
+
 .stepper {
   display: flex;
   align-items: center;
@@ -226,6 +260,22 @@
   padding: 0 0 12px;
   font-size: 13px;
   font-weight: 600;
+}
+
+/* Ко всем картам сета */
+.set {
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  border: var(--border) solid var(--line);
+  box-shadow: var(--panel-shadow);
+}
+
+.setLink {
+  text-underline-offset: 3px;
+}
+
+.setLink:hover {
+  color: var(--text);
 }
 
 /* Заголовок карты */

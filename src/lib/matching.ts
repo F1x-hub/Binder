@@ -5,6 +5,7 @@
  */
 
 import type { CardLanguage, TcgdexLanguage } from '@/lib/languages';
+import type { CardDetail } from '@/lib/tcgdex';
 
 /** Рамка карты на фото в долях от размеров снимка: [слева, сверху, ширина, высота]. */
 export type Box = [number, number, number, number];
@@ -36,6 +37,11 @@ export type DetectedCard = {
    * наоборот), поэтому ищутся оба чтения, а решают HP и сходство с фото.
    */
   alt?: Omit<DetectedCard, 'box' | 'alt'> | null;
+  /**
+   * Строка с номером из первого прохода, если второй прочитал её иначе: 太阳伊布ex 028/30th-P на общем фото —
+   * «028/30», на вырезке — «030/044». Какая верна, решают HP, атаки и список всех карт (src/lib/atlas/match.ts).
+   */
+  otherLine?: Pick<DetectedCard, 'number' | 'total' | 'setCode'> | null;
   /** Атаки, как напечатаны, с официальным английским именем: крупный текст, модель его читает надёжно */
   attacks?: CardAttack[];
 };
@@ -82,8 +88,14 @@ export type Candidate = {
   name: string;
   localId: string;
   image?: string;
+  /** Другие адреса скана той же карты, лучшие первыми */
+  pictures?: string[];
   setName: string;
+  /** Английское имя сета из списка карт, если его нет в таблице (src/lib/set-names.ts) */
+  setEnglish?: string | null;
   printedTotal: number | null;
+  /** Что напечатано после дроби, как есть: «080», «SV-P» */
+  total?: string | null;
   setCode: string | null;
   releaseDate: string | null;
   /** Каталог TCGdex, из которого карта (у карт из Limitless — язык карты) */
@@ -92,11 +104,22 @@ export type Candidate = {
   approximate: boolean;
   /**
    * Откуда карта: каталог (TCGdex или китайский для КНР), Limitless TCG (японские карты, которых
-   * нет в TCGdex), официальный сайт Pokémon Asia (тайваньские карты, которых нет в TCGdex) или
+   * нет в TCGdex), официальный сайт Pokémon Asia (тайваньские карты, которых нет в TCGdex),
    * японский каталог TCGplayer (старые японские карты, стартовые колоды и промо, которых нет в
-   * TCGdex: src/lib/catalog.ts, tcgplayerCandidates)
+   * TCGdex: src/lib/catalog.ts, tcgplayerCandidates) или list — карта есть только в списке всех карт,
+   * собранном из официальных баз
    */
-  source: 'tcgdex' | 'limitless' | 'asia' | 'tcgplayer';
+  source: 'tcgdex' | 'limitless' | 'asia' | 'tcgplayer' | 'list';
+  /**
+   * score — вероятность, что на фото именно эта карта (поиск по списку всех карт, src/lib/atlas), а не
+   * похожесть прочитанного: насколько верить самому чтению, в ней уже учтено
+   */
+  chance?: boolean;
+  /** Из списка: редкость, вид карты, печати и товар TCGplayer — карточку каталога ради них читать не нужно */
+  rarity?: string | null;
+  category?: string | null;
+  variants?: CardDetail['variants'];
+  product?: number | null;
   /** Английское имя японской карты из Limitless */
   englishName?: string | null;
   /**
@@ -226,34 +249,38 @@ export function lastWord(name: string): string {
   return words[words.length - 1] ?? name;
 }
 
-function simplify(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '') // убираем диакритику: «Pokémon» → «pokemon»
-    .replace(/[^\p{L}\p{N}]/gu, ''); // буквы любых алфавитов остаются: японские имена тоже сравниваются
+/** Строка для сравнения: без регистра, диакритики, пробелов и знаков. */
+export function simplify(value: string): string {
+  // NFKD отделяет диакритику от букв, и она уходит вместе со знаками: «Pokémon» → «pokemon». Буквы любых
+  // алфавитов остаются: японские имена тоже сравниваются
+  return value.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function levenshtein(a: string, b: string): number {
-  const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+let row = new Uint16Array(128);
+
+/** Расстояние Левенштейна; если оно заведомо больше limit — любое число больше limit. */
+function levenshtein(a: string, b: string, limit: number): number {
+  if (b.length >= row.length) row = new Uint16Array(b.length * 2);
+  for (let j = 0; j <= b.length; j++) row[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    let diagonal = previous[0]!;
-    previous[0] = i;
+    let diagonal = row[0]!;
+    let least = i;
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      const above = previous[j]!;
-      previous[j] = Math.min(previous[j]! + 1, previous[j - 1]! + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      const above = row[j]!;
+      const value = Math.min(above + 1, row[j - 1]! + 1, diagonal + (a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1));
+      row[j] = value;
+      if (value < least) least = value;
       diagonal = above;
     }
+    if (least > limit) return least;
   }
-  return previous[b.length]!;
+  return row[b.length]!;
 }
 
 /** Похожесть имён от 0 до 1 без учёта регистра, пробелов и знаков. */
 export function nameSimilarity(a: string, b: string): number {
-  const left = simplify(a);
-  const right = simplify(b);
-  if (!left || !right) return 0;
-  return 1 - levenshtein(left, right) / Math.max(left.length, right.length);
+  return similarity(simplify(a), simplify(b));
 }
 
 type Script = 'latin' | 'cjk' | 'hangul' | 'thai' | 'cyrillic' | 'none';
@@ -277,17 +304,72 @@ export function coreName(name: string): string {
 }
 
 /**
+ * Имя, приготовленное к сравнению: целиком, без «Mega» и механик и с признаком δ отдельно. letters — какие буквы
+ * в нём есть (биты): по ним видно, что имена разные, без подсчёта расстояния.
+ */
+export type NameKey = { whole: string; core: string; delta: boolean; letters: number };
+
+const letterBit = (code: number) => 1 << ((code ^ (code >> 5)) & 31);
+
+function lettersOf(text: string): number {
+  let bits = 0;
+  for (let i = 0; i < text.length; i++) bits |= letterBit(text.charCodeAt(i));
+  return bits;
+}
+
+/**
+ * В имени есть что отделить: механика после пробела, дефиса или японской буквы («リザードンex»), «メガ» в начале,
+ * пометка δ, полноширинные буквы. У остальных имён («Vibrava», «ビブラーバ») целое и суть совпадают.
+ */
+const COMPOUND = /[\s\-δΔ◇☆()（）\uFF01-\uFF5E]|[^\x00-\x7F][A-Za-z]|^メガ|デルタ種/u;
+
+export function nameKey(name: string): NameKey {
+  if (!COMPOUND.test(name)) {
+    const whole = simplify(name);
+    return { whole, core: whole, delta: false, letters: lettersOf(whole) };
+  }
+  // Уровень («Trapinch LV.9») напечатан рядом с именем, но в базе имя без него
+  const parts = deltaParts(name);
+  const bare = parts.name.replace(/[\s-]*lv\.?\s?\d+$/i, '');
+  const whole = simplify(bare);
+  return { whole, core: simplify(coreName(bare)), delta: parts.delta, letters: lettersOf(whole) };
+}
+
+/** Похожесть строк, приготовленных simplify, от 0 до 1; ниже floor — 0. */
+export function similarity(a: string, b: string, floor = 0): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const length = Math.max(a.length, b.length);
+  if (Math.min(a.length, b.length) < floor * length) return 0;
+  const value = 1 - levenshtein(a, b, (1 - floor) * length) / length;
+  return value < floor ? 0 : value;
+}
+
+/** Могут ли имена быть похожи хотя бы на floor: каждая буква, которой нет в другом имени, — это правка. */
+function mayMatch(a: NameKey, b: NameKey, floor: number): boolean {
+  const length = Math.max(a.whole.length, b.whole.length);
+  const allowed = (1 - floor) * length;
+  if (length - Math.min(a.whole.length, b.whole.length) > allowed) return false;
+  let missing = 0;
+  for (let i = 0; i < a.whole.length; i++) if (!(letterBit(a.whole.charCodeAt(i)) & b.letters) && ++missing > allowed) return false;
+  return true;
+}
+
+/**
  * Совпадение имён: меньшее из похожести целиком и похожести без «Mega» и «ex».
  * Иначе «Mega Gengar ex» и «Mega Venusaur ex» похожи на 0.71 только за счёт общих частей.
+ * Пометки δ сравниваются отдельно: «ビブラーバ δ-デルタ種» и «ビブラバ（デルタ種）» — одно имя, а δ и не-δ — нет.
+ * floor — с какой похожести она нужна: ниже ответ 0, и так сравнить имя со всем списком в разы быстрее.
  */
+export function keysMatch(a: NameKey, b: NameKey, floor = 0): number {
+  if (floor > 0 && !mayMatch(a, b, floor)) return 0;
+  const whole = similarity(a.whole, b.whole, floor);
+  const score = whole === 0 ? 0 : Math.min(whole, similarity(a.core, b.core, floor));
+  return a.delta === b.delta ? score : Math.min(score, 0.75);
+}
+
 export function namesMatch(a: string, b: string): number {
-  // Уровень («Trapinch LV.9») напечатан рядом с именем, но в базе имя без него
-  const level = /[\s-]*lv\.?\s?\d+$/i;
-  // Пометки δ сравниваются отдельно: «ビブラーバ δ-デルタ種» и «ビブラバ（デルタ種）» — одно имя, а δ и не-δ — нет
-  const [da, db] = [deltaParts(a), deltaParts(b)];
-  const [left, right] = [da.name.replace(level, ''), db.name.replace(level, '')];
-  const score = Math.min(nameSimilarity(left, right), nameSimilarity(coreName(left), coreName(right)));
-  return da.delta === db.delta ? score : Math.min(score, 0.75);
+  return keysMatch(nameKey(a), nameKey(b));
 }
 
 /** Карта из базы для сверки имени: имя, язык каталога и английское имя, если база его знает. */
@@ -389,17 +471,24 @@ export function byScore(a: Candidate, b: Candidate): number {
   );
 }
 
+/** Все варианты списка вместе вероятны меньше этого: карты в списке нет, а имя лишь слегка похоже. */
+const LISTED = 0.05;
+
+/** Есть ли из чего выбирать. */
+export const worthChoosing = (candidates: readonly Candidate[]): boolean =>
+  candidates.length > 0 && (!candidates[0]!.chance || candidates.reduce((sum, { score }) => sum + score, 0) >= LISTED);
+
 /**
  * Узнана, если модель уверена в прочитанном, лучший кандидат набрал порог, заметно опережает
  * второго, его номер подтвердил поиск и это именно та карта, а не похожая. Иначе — варианты на выбор.
- * confidence — уверенность модели; без неё (тесты сверки) модели доверяем.
+ * confidence — уверенность модели; без неё (тесты сверки) модели доверяем. В вероятности (chance) она уже учтена.
  */
 export function decide(candidates: Candidate[], confidence = 1): Decision {
   const sorted = [...candidates].sort(byScore);
   const [best, second] = sorted;
-  if (!best) return { status: 'not-found' };
+  if (!best || !worthChoosing(sorted)) return { status: 'not-found' };
   if (
-    confidence >= MODEL_TRUST &&
+    (best.chance || confidence >= MODEL_TRUST) &&
     !best.approximate &&
     !best.weak &&
     !otherCard(best) &&

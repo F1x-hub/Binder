@@ -1,8 +1,8 @@
-import type { User } from 'firebase/auth/web-extension';
 import { useId, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { invitesLeftLabel } from '@/lib/format';
 import type { Member } from '@/lib/membership';
+import type { SessionUser } from '@/lib/start';
 import { PhotoStoreField } from '@/settings/PhotoStoreField';
 import { UpdatesField } from '@/settings/UpdatesField';
 import { memberSinceLabel } from '@/settings/account';
@@ -104,7 +104,7 @@ function PageRow({ title, titleId, text, children }: PageRowProps) {
 
 type AccountProps = {
   layout: SettingsLayout;
-  user: User;
+  user: SessionUser;
   member: Member;
   onSignOut: () => void;
 };

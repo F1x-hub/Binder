@@ -10,7 +10,7 @@ vi.mock('@/lib/kv-cache', () => ({
 import { findByStats, findCandidates } from '@/lib/catalog';
 import { mergeReread, parseRecognition, parseRereading } from '@/lib/deepseek';
 import { decide, normalizeEnergyType, statsAgree, type Candidate, type DetectedCard } from '@/lib/matching';
-import { applyLikeness, misreadNote, nameMisread, orderOptions } from '@/scan/useScan';
+import { applyLikeness, misreadNote, nameMisread, orderOptions } from '@/scan/identify';
 
 /**
  * Настоящий скан страниц владельца 22 ноября 2026 (снимки real-*.webp). Ответы восстановлены

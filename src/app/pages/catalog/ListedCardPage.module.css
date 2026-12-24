@@ -1,0 +1,25 @@
+.add {
+  margin: 12px 0 8px;
+}
+
+.buy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.buy:hover {
+  text-decoration: underline;
+}
+
+.buy:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}

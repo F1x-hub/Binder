@@ -1,29 +1,30 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import { viewArt } from '@/lib/card-art';
 import { formatCardPrice } from '@/lib/format';
 import { mostValuable, setProgress } from '@/lib/library-filters';
 import type { CardView } from '@/lib/useCardViews';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { SetName } from '@/ui/SetName';
 import { cx } from '@/ui/cx';
-import { cardHref, nameLang, namesOf, numberLabel } from './AlbumCard';
+import { cardHref, nameLang, namesOf } from './AlbumCard';
 import styles from './SidePanels.module.css';
 
 const SHORT_LIST = 5;
 
 type Props = {
   /** Весь альбом, без фильтров */
-  cards: CardView[];
+  cards: readonly CardView[];
+  /** Цены всех карт известны: по части цен самые дорогие были бы не те */
+  priced: boolean;
   activeSet: string | null;
   onPickSet: (key: string | null) => void;
 };
 
 /** Боковая колонка из макета: прогресс сетов (нажатие выбирает сет) и самые дорогие карты. */
-export function SidePanels({ cards, activeSet, onPickSet }: Props) {
+export function SidePanels({ cards, priced, activeSet, onPickSet }: Props) {
   const [expanded, setExpanded] = useState(false);
-  const progress = setProgress(cards);
-  const top = mostValuable(cards, 3);
+  const progress = useMemo(() => setProgress(cards), [cards]);
+  const top = useMemo(() => mostValuable(cards, 3), [cards]);
   const visible = expanded ? progress : progress.slice(0, SHORT_LIST);
 
   return (
@@ -70,7 +71,7 @@ export function SidePanels({ cards, activeSet, onPickSet }: Props) {
         </section>
       )}
 
-      {top.length > 0 && (
+      {priced && top.length > 0 && (
         <section className={styles.panel}>
           <h2 className={styles.heading}>Дороже всего</h2>
           <ul className={styles.top}>
@@ -80,14 +81,7 @@ export function SidePanels({ cards, activeSet, onPickSet }: Props) {
                 <li key={card.docId}>
                   <Link href={cardHref(card)} className={styles.topRow}>
                     <span className={styles.topThumb} aria-hidden="true">
-                      <CardImage
-                        image={card.image}
-                        limitless={card.limitless}
-                        art={viewArt(card)}
-                        thumb={card.thumb}
-                        name={names.primary}
-                        number={numberLabel(card)}
-                      />
+                      <CardCover view={card} />
                     </span>
                     <span className={styles.topText}>
                       <span className={styles.topName} lang={nameLang(card)}>

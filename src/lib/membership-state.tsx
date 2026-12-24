@@ -1,8 +1,7 @@
-import { onSnapshot } from 'firebase/firestore';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { binderDb } from '@/lib/db';
-import { memberRef, type Member } from '@/lib/membership';
-import { forgetInvite } from '@/lib/pending-invite';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useLive, type Live } from '@/lib/live-store';
+import type { Member } from '@/lib/membership';
+import { ownMember } from '@/lib/own';
 
 export type MembershipState =
   | { status: 'loading' }
@@ -12,30 +11,20 @@ export type MembershipState =
 
 const MembershipContext = createContext<MembershipState>({ status: 'loading' });
 
+/** Нет документа — не участник, но только если так ответил сервер: без связи это ошибка (src/lib/live-store.ts). */
+export function membershipOf(live: Live<Member | null>): MembershipState {
+  if (live.status === 'loading') return { status: 'loading' };
+  if (live.status === 'error') return { status: 'error', message: live.problem.message };
+  return live.value ? { status: 'member', member: live.value } : { status: 'not-member' };
+}
+
 /**
  * Членство вошедшего пользователя: живая подписка на его документ в members.
  * Вступил — экран сменится сам, удалили из клуба в консоли — тоже.
  */
 export function MembershipProvider({ uid, children }: { uid: string; children: ReactNode }) {
-  const [state, setState] = useState<MembershipState>({ status: 'loading' });
-
-  useEffect(() => {
-    setState({ status: 'loading' });
-    return onSnapshot(
-      memberRef(binderDb(), uid),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          // Участнику отложенный код с экрана входа больше не нужен
-          void forgetInvite().catch(() => {});
-          setState({ status: 'member', member: snapshot.data() as Member });
-        } else {
-          setState({ status: 'not-member' });
-        }
-      },
-      (error) => setState({ status: 'error', message: error.message }),
-    );
-  }, [uid]);
-
+  const live = useLive(ownMember, uid);
+  const state = useMemo(() => membershipOf(live), [live]);
   return <MembershipContext.Provider value={state}>{children}</MembershipContext.Provider>;
 }
 

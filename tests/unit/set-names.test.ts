@@ -71,6 +71,13 @@ describe('тот сет, а не похожий', () => {
     expect(knownSetName(printedSet('ja', 'BW1b'))).toBe('Black Collection');
   });
 
+  it('в списке карт у этих сетов имена с самих карт: под именем из TCGdex стоял соседний сет', () => {
+    expect(knownSetName(inCatalog('ja', 'BW1b', 'ブラックコレクション'))).toBe('Black Collection');
+    expect(knownSetName(inCatalog('ja', 'XY8b', '青い衝撃'))).toBe('Blue Shock');
+    expect(knownSetName(inCatalog('ja', 'XY11b', '爆熱の闘士'))).toBe('Fever-Burst Fighter');
+    expect(knownSetName(inCatalog('ja', 'XY11b', '冷酷の反逆者'))).toBe('Cruel Traitor');
+  });
+
   it('один ID на два сета у TCGdex', () => {
     expect(knownSetName(inCatalog('ja', 'BW8a', 'ラセンフォース'))).toBe('Spiral Force');
     expect(knownSetName(inCatalog('ja', 'BW8a', 'ライデンナックル'))).toBe('Thunder Knuckle');
@@ -90,6 +97,9 @@ describe('тот сет, а не похожий', () => {
     expect(knownSetName(inCatalog('ko', 'SMK', '…'))).toBe('Starmie-GX Starter Set');
     expect(knownSetName(inCatalog('ko', 'xy11b', '…'))).toBe('Fever-Burst Fighter');
     expect(knownSetName(inCatalog('ko', 'm6', '…'))).toBe('Storm Emeralda');
+    // Код «MG» напечатан на картах двух корейских наборов: который из них, говорит сет списка
+    expect(knownSetName({ ...printedSet('ko', 'MG'), group: 'ko:MEGA-MG' })).toMatch(/Special Deck Set$/);
+    expect(knownSetName(inCatalog('ko', 'MG', '…'))).toBe('Mewtwo vs Genesect Deck Kit (Genesect)');
   });
 
   it('имена сетов до BW — те же, что у сетов TCGplayer, из которых берутся карты', () => {

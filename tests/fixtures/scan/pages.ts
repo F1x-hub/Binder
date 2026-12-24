@@ -20,7 +20,15 @@ export type CellExpect = {
   cover?: boolean;
 };
 
-export const PAGES: Record<'walking-wake' | 'trapinch', CellExpect[][]> = {
+export const PAGES: Record<'walking-wake' | 'trapinch' | '30th', CellExpect[][]> = {
+  // Две китайские карты для КНР из набора 30-летия (фото владельца 22 декабря 2026): номер «028/30th-P»
+  // мелкий, второй проход читал его как «030/044 CSV1C» и «030/190 CS6bC», и карта не находилась совсем
+  '30th': [
+    [
+      { label: '太阳伊布ex 028/30th-P', mode: 'card', names: ['太阳伊布ex'], hp: 260, dexId: 196, accept: ['30thSCZSLH-028'] },
+      { label: '月亮伊布ex 029/30th-P', mode: 'card', names: ['月亮伊布ex'], hp: 270, dexId: 197, accept: ['30thSCZSLH-029'] },
+    ],
+  ],
   'walking-wake': [
     [
       { label: 'Walking Wake ex TEF 215', mode: 'card', names: ['Walking Wake ex'], hp: 220, dexId: 1009, accept: ['sv05-215'] },

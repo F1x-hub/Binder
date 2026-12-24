@@ -1,0 +1,130 @@
+.hero {
+  composes: hero from '../Page.module.css';
+}
+
+.title {
+  composes: title from '../Page.module.css';
+}
+
+.meta {
+  composes: heroMeta from '../Page.module.css';
+}
+
+.textLink {
+  composes: textLink from '../Page.module.css';
+}
+
+.srOnly {
+  composes: srOnly from '../library/Panel.module.css';
+}
+
+/* Поиск, «Все / Мои» и язык: та же строка, что на странице сета */
+.bar {
+  composes: bar from './SetPage.module.css';
+}
+
+.search {
+  composes: search from './SetPage.module.css';
+}
+
+/* Сильнее одного класса: порядок модулей в сборке не задан, а размеры у .search свои. На телефоне — как на странице сета */
+@media (min-width: 561px) {
+  .bar > .search {
+    flex-basis: 320px;
+    max-width: 480px;
+  }
+}
+
+.show {
+  composes: show from './SetPage.module.css';
+}
+
+.showButton {
+  composes: showButton from './SetPage.module.css';
+}
+
+.showOn {
+  composes: showOn from './SetPage.module.css';
+}
+
+.showCount {
+  composes: showCount from './SetPage.module.css';
+}
+
+.selects {
+  composes: selects from './SetPage.module.css';
+}
+
+.panel {
+  composes: panel from '../library/Panel.module.css';
+}
+
+/* Одна строка: полный отступ панели сверху и снизу ей велик. Сильнее одного класса — из-за порядка модулей */
+.panel.site {
+  padding-block: 10px;
+}
+
+.head {
+  composes: head from '../library/Panel.module.css';
+}
+
+.subtitle {
+  composes: title from '../library/Panel.module.css';
+}
+
+.muted {
+  composes: muted from '../library/Panel.module.css';
+}
+
+/* Кнопка и список высотой 44 px строку заголовка не раздвигают */
+.all {
+  margin: -12px 0 -12px auto;
+}
+
+.year {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Строка сета уходит за край панели на свой отступ: обложки стоят по линии заголовка */
+.sets {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  column-gap: 12px;
+}
+
+.sets > * {
+  min-width: 0;
+}
+
+.grid {
+  composes: grid from '../library/CardGrid.module.css';
+}
+
+.item {
+  composes: item from '../library/CardGrid.module.css';
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 72px;
+  padding: 0 8px;
+}
+
+.skeletonText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.skeletonSlot {
+  composes: skeletonSlot from '../Library.module.css';
+}

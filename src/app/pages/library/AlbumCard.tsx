@@ -1,22 +1,17 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { viewArt } from '@/lib/card-art';
+import { viewNumber } from '@/lib/card-number';
 import { versionLabel } from '@/lib/card-version';
-import { removeOne } from '@/lib/collection';
-import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
 import { htmlLang } from '@/lib/languages';
 import { displayNames } from '@/lib/names';
+import { removeCopy } from '@/lib/own-writes';
 import { removeThumb } from '@/lib/thumbnails';
 import type { CardView } from '@/lib/useCardViews';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { cx } from '@/ui/cx';
 import { MinusIcon } from '@/ui/Icons';
 import styles from './AlbumCard.module.css';
-
-export function numberLabel(card: Pick<CardView, 'localId' | 'printedTotal'>): string {
-  return card.printedTotal ? `${card.localId}/${card.printedTotal}` : card.localId;
-}
 
 export function cardHref(card: Pick<CardView, 'docId'>): string {
   return `/card/${encodeURIComponent(card.docId)}`;
@@ -35,11 +30,14 @@ export function nameLang(card: Pick<CardView, 'name' | 'englishName' | 'catalog'
   return card.catalog !== 'en' && !namesOf(card).secondary ? htmlLang(card.lang) : undefined;
 }
 
+/** Высота подписи под картой вместе с отступом: имя в две строки и цена (AlbumCard.module.css). */
+export const CAPTION = 64;
+
 /**
  * Карта альбома: скан открывает страницу карточки, «−» убирает копию, ×N — сколько копий.
- * Одна и та же в кармане биндера и в сетке.
+ * Одна и та же в кармане биндера и в сетке. Рисуется заново, только если сама карта поменялась.
  */
-export function AlbumCard({ card, uid, className }: { card: CardView; uid: string | null; className?: string }) {
+export const AlbumCard = memo(function AlbumCard({ card, uid, className }: { card: CardView; uid: string | null; className?: string }) {
   // Английское имя — главным, напечатанное (японское) — во всплывающей подсказке
   const names = namesOf(card);
   return (
@@ -48,17 +46,9 @@ export function AlbumCard({ card, uid, className }: { card: CardView; uid: strin
         <Link
           href={cardHref(card)}
           className={styles.cardLink}
-          aria-label={`${names.primary}, ${numberLabel(card)}: открыть карточку`}
+          aria-label={`${names.primary}, ${viewNumber(card)}: открыть карточку`}
         >
-          <CardImage
-            image={card.image}
-            limitless={card.limitless}
-            art={viewArt(card)}
-            thumb={card.thumb}
-            name={names.primary}
-            number={numberLabel(card)}
-            lang={card.lang}
-          />
+          <CardCover view={card} badge />
         </Link>
         {card.count > 1 && <span className={styles.count}>×{card.count}</span>}
         {uid && <RemoveButton uid={uid} card={card} name={names.primary} className={styles.cornerRemove} />}
@@ -79,7 +69,7 @@ export function AlbumCard({ card, uid, className }: { card: CardView; uid: strin
       </figcaption>
     </figure>
   );
-}
+});
 
 /**
  * «−»: убирает одну копию. Последнюю копию — только со второго нажатия,
@@ -88,41 +78,53 @@ export function AlbumCard({ card, uid, className }: { card: CardView; uid: strin
 export function RemoveButton({ uid, card, name, className }: { uid: string; card: CardView; name: string; className?: string }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const last = card.count === 1;
 
   useEffect(() => {
-    if (!confirming) return;
-    const timer = setTimeout(() => setConfirming(false), 4000);
+    if (!confirming && !failed) return;
+    const timer = setTimeout(() => {
+      setConfirming(false);
+      setFailed(false);
+    }, 4000);
     return () => clearTimeout(timer);
-  }, [confirming]);
+  }, [confirming, failed]);
 
   const remove = async () => {
+    setFailed(false);
     if (last && !confirming) {
       setConfirming(true);
       return;
     }
     setBusy(true);
     try {
-      if ((await removeOne(binderDb(), uid, card)) === 'deleted') await removeThumb(card.docId).catch(() => undefined);
+      if ((await removeCopy(uid, card.docId)) === 'deleted') await removeThumb(card.docId).catch(() => undefined);
     } catch (error) {
       console.warn('[binder] карта не убрана', error);
+      setFailed(true);
     } finally {
       setBusy(false);
       setConfirming(false);
     }
   };
 
-  const label = confirming ? `Точно убрать ${name} из альбома` : last ? `Убрать ${name} из альбома` : `Убрать одну копию ${name}`;
+  const label = failed
+    ? `${name} не убралась: проверь интернет и нажми ещё раз`
+    : confirming
+      ? `Точно убрать ${name} из альбома`
+      : last
+        ? `Убрать ${name} из альбома`
+        : `Убрать одну копию ${name}`;
   return (
     <button
       type="button"
-      className={cx(styles.remove, className, confirming && styles.confirming)}
+      className={cx(styles.remove, className, (confirming || failed) && styles.confirming)}
       aria-label={label}
       title={label}
       disabled={busy}
       onClick={() => void remove()}
     >
-      {confirming ? 'Убрать?' : <MinusIcon size={14} stroke={2.4} />}
+      {failed ? 'Не вышло' : confirming ? 'Убрать?' : <MinusIcon size={14} stroke={2.4} />}
     </button>
   );
 }

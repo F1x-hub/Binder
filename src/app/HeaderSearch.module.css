@@ -17,6 +17,13 @@
   cursor: text;
 }
 
+/* Окно поуже: вместе с пятью разделами поле помещается в одну строку шапки (PageHeader.module.css) */
+@media (max-width: 960px) {
+  .field {
+    width: 240px;
+  }
+}
+
 .field:focus-within {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -55,6 +62,13 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
+}
+
+/* На телефоне клавиши нет, а место в поле нужно подсказке */
+@media (max-width: 560px), (hover: none) {
+  .key {
+    display: none;
+  }
 }
 
 .srOnly {
@@ -202,26 +216,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.empty {
-  padding: 10px 10px 6px;
-}
-
-.emptyTitle {
-  margin: 0 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .note {
   margin: 0;
   padding: 6px 10px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
-}
-
-.empty .note {
-  padding: 0;
 }
 
 .hint {

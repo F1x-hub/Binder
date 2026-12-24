@@ -20,6 +20,7 @@ import { BinderSpread } from './library/BinderSpread';
 import { CardGrid } from './library/CardGrid';
 import { CardList } from './library/CardList';
 import { FilterBar } from './library/FilterBar';
+import { NothingFound } from './library/NothingFound';
 import { SidePanels } from './library/SidePanels';
 import { useLibraryState } from './library/useLibraryState';
 import styles from './Page.module.css';
@@ -49,7 +50,7 @@ export function Library() {
   const priced = views !== null && !pricesLoading;
   const { facets, loading: facetsLoading } = useCardFacets(views);
   const { state, setView, setFilters, resetFilters, setSort, setSpread } = useLibraryState();
-  const { view, filters, sort } = state;
+  const { view, filters: saved, sort } = state;
 
   const uid = auth.status === 'signed-in' ? auth.user.uid : null;
   const decks = useDecks(uid);
@@ -66,6 +67,11 @@ export function Library() {
 
   const all = useMemo(() => views ?? [], [views]);
   const choices = useMemo(() => filterChoices(all, facets), [all, facets]);
+  // Сет из сохранённых фильтров мог сменить ключ или уйти из альбома вместе с последней картой
+  const filters = useMemo(
+    () => (views && saved.set && !choices.sets.some(({ value }) => value === saved.set) ? { ...saved, set: null } : saved),
+    [views, saved, choices],
+  );
   const shown = useMemo(() => sortCards(filterCards(all, facets, filters), sort), [all, facets, filters, sort]);
   const setTitle = filters.set ? (choices.sets.find((option) => option.value === filters.set)?.label ?? null) : null;
 
@@ -148,6 +154,8 @@ export function Library() {
         <div className={album.main}>
           {!views ? (
             <AlbumSkeleton view={view} />
+          ) : shown.length === 0 ? (
+            <NothingFound query={filters.query} onReset={resetFilters} />
           ) : view === 'binder' ? (
             <BinderSpread
               cards={shown}
@@ -157,17 +165,16 @@ export function Library() {
               setTitle={setTitle}
               spread={state.spread}
               onSpread={setSpread}
-              onReset={resetFilters}
               uid={uid}
             />
           ) : view === 'grid' ? (
-            <CardGrid cards={shown} sort={sort} uid={uid} onReset={resetFilters} />
+            <CardGrid cards={shown} sort={sort} uid={uid} />
           ) : (
-            <CardList cards={shown} sort={sort} uid={uid} onReset={resetFilters} />
+            <CardList cards={shown} sort={sort} uid={uid} />
           )}
         </div>
         {views ? (
-          <SidePanels cards={all} activeSet={filters.set} onPickSet={(set) => setFilters({ set })} />
+          <SidePanels cards={all} priced={priced} activeSet={filters.set} onPickSet={(set) => setFilters({ set })} />
         ) : (
           <SideSkeleton />
         )}

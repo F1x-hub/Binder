@@ -97,12 +97,52 @@ async function list(lang: TcgdexLanguage, query: string): Promise<CardBrief[]> {
   return Array.isArray(found) ? found : [];
 }
 
+/** Карта сета с тем, что нужно списку карт (src/lib/atlas): REST отдаёт это только по одной карте. */
+export type SetCard = CardBrief & Pick<CardDetail, 'hp' | 'types' | 'dexId' | 'illustrator' | 'variants' | 'rarity'> & {
+  category?: 'Pokemon' | 'Trainer' | 'Energy';
+  stage?: string | null;
+  trainerType?: string | null;
+  energyType?: string | null;
+  attacks?: Array<{ name?: string | null } | null> | null;
+};
+
+const SET_CARD_FIELDS =
+  'id localId name image hp types dexId category stage illustrator trainerType energyType attacks { name } variants { normal reverse holo firstEdition }';
+
+/**
+ * Карты нескольких сетов одним запросом GraphQL. Язык там стоит у поля, а фильтр ID ищет вхождение («wp-» находит
+ * и «bwp-1»). Редкость спрашивается отдельно: карта без неё пришла бы пустой целиком.
+ */
+async function setCards(ids: readonly string[], lang: TcgdexLanguage): Promise<Map<string, SetCard[]>> {
+  const query = ids.map((id, at) => {
+    const cards = `cards(filters: { id: ${JSON.stringify(`${id}-`)} }, pagination: { page: 1, itemsPerPage: 1000 }) @locale(lang: ${JSON.stringify(lang)})`;
+    return `c${at}: ${cards} { ${SET_CARD_FIELDS} } r${at}: ${cards} { id rarity }`;
+  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}/graphql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: `{ ${query.join(' ')} }` }) });
+  } catch {
+    throw new CatalogError('unavailable');
+  }
+  if (!response.ok) throw new CatalogError('unavailable');
+  const { data } = (await response.json()) as { data?: Record<string, Array<SetCard | null> | null> };
+  if (!data) throw new CatalogError('unavailable');
+  return new Map(
+    ids.map((id, at) => {
+      const rarity = new Map((data[`r${at}`] ?? []).flatMap((card) => (card ? [[card.id, card.rarity] as const] : [])));
+      const own = (data[`c${at}`] ?? []).filter((card): card is SetCard => card !== null && card.id.startsWith(`${id}-`));
+      return [id, own.map((card) => ({ ...card, rarity: rarity.get(card.id) }))];
+    }),
+  );
+}
+
 /** Поля поиска, которые сравниваются целиком, а не вхождением. */
 const EXACT_FIELDS = new Set(['dexId', 'hp']);
 
 export const tcgdexApi = {
   sets: (lang: TcgdexLanguage = 'en') => get<SetBrief[]>(lang, '/sets'),
   set: (id: string, lang: TcgdexLanguage = 'en') => get<SetDetail>(lang, `/sets/${encodeURIComponent(id)}`),
+  setCards,
   card: (id: string, lang: TcgdexLanguage = 'en') => get<CardDetail>(lang, `/cards/${encodeURIComponent(id)}`),
   /**
    * Все печати карты, в имени которой есть это слово. Номер TCGdex фильтровать не просим:
@@ -137,6 +177,41 @@ export function cardImage(image: string | undefined, quality: 'low' | 'high'): s
   // Готовый файл или уже вырезанная карта (data URL: скан SNKRDUNK, src/lib/jp-shops.ts) — как есть
   if (image.startsWith('data:')) return image;
   return /\.(?:png|jpe?g|webp)(?:\?|$)/i.test(image) ? image : `${image}/${quality}.webp`;
+}
+
+/** Официальные сканы и выгрузки без маленького размера: файл весит от 180 КБ до 4 МБ. */
+const HEAVY = /^https:\/\/((?:www\.pokemon-card\.com|pokemoncard\.co\.kr|asia\.pokemon-card\.com|raw\.githubusercontent\.com|cdn\.pokepedia\.id)\/.+)$/;
+
+/**
+ * Лёгкая копия скана для сеток и сравнения с фото: у TCGplayer и Limitless свой маленький файл, у официальных
+ * баз — WebP 360 px (16–76 КБ) от открытого пересжимателя wsrv.nl. null — уменьшать нечего.
+ */
+export function smallPicture(url: string): string | null {
+  const product = /^(https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/\d+)_in_1000x1000\.jpg$/.exec(url);
+  if (product) return `${product[1]}_200w.jpg`;
+  const limitless = /^(https:\/\/limitlesstcg\..+_R_(?:JP|EN))_LG\.png$/.exec(url);
+  if (limitless) return `${limitless[1]}_SM.png`;
+  const heavy = HEAVY.exec(url);
+  return heavy ? `https://wsrv.nl/?url=${encodeURIComponent(`ssl:${heavy[1]}`)}&w=360&output=webp&q=82` : null;
+}
+
+/** Адреса скана по порядку: для миниатюр сначала лёгкая копия, потом сам файл, если копия не загрузилась. */
+export function cardImages(image: string | undefined, quality: 'low' | 'high'): string[] {
+  const own = cardImage(image, quality);
+  const small = own && quality === 'low' ? smallPicture(own) : null;
+  return [small, own].filter((url): url is string => url !== null);
+}
+
+/** CDN Limitless отвечает в 8 раз быстрее TCGdex: 93 и 741 мс на миниатюру (замер 22 декабря 2026). */
+const isFast = (url: string) => url.startsWith('https://limitlesstcg.');
+
+/**
+ * Адреса карты из нескольких источников по порядку показа. sources — лучшие сканы первыми: так они и идут крупно
+ * (high). Миниатюре хватает любого скана, поэтому для неё первым идёт самый быстрый.
+ */
+export function pictureUrls(sources: ReadonlyArray<string | undefined>, quality: 'low' | 'high'): string[] {
+  const urls = sources.flatMap((source) => cardImages(source, quality));
+  return quality === 'high' ? urls : [...urls.filter(isFast), ...urls.filter((url) => !isFast(url))];
 }
 
 /**

@@ -1,13 +1,13 @@
 import { toUsdRate } from '@/lib/fx';
-import { cleanShopName } from '@/lib/jp-shops';
+import { cleanShopName, shopQuery } from '@/lib/jp-shops';
 import { cached } from '@/lib/kv-cache';
 import { namesMatch, normalizeNumber, sameNumber } from '@/lib/matching';
 
 /**
  * Цены японских магазинов для карт, которых на TCGplayer почти не продают: старые колоды, промо, сеты до BW.
  * Hareruya2 держит и распроданные позиции с последней ценой и отмечает издание («:1ED», «:再販» — Unlimited);
- * страница поиска около 3 МБ, поэтому спрашивается последней и хранится неделю. Yuyu-tei — с BW, страница
- * 360 КБ, номер и цена без издания. Цены в иенах, в доллары — по курсу ЕЦБ (Frankfurter).
+ * страница поиска до 3 МБ, поэтому спрашивается последней и хранится неделю. Yuyu-tei — с BW, номер и цена без
+ * издания. Ищем по имени с номером (shopQuery). Цены в иенах, в доллары — по курсу ЕЦБ (Frankfurter).
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -89,14 +89,14 @@ async function page(url: string): Promise<string> {
   return response.text();
 }
 
-const hareruya2 = (name: string) =>
-  cached(`price:hareruya2:${name}`, 7 * DAY, async () =>
-    parseHareruya2Prices(await page(`https://www.hareruya2.com/search?q=${encodeURIComponent(name)}&type=product`)),
+const hareruya2 = (query: string) =>
+  cached(`price:hareruya2:${query}`, 7 * DAY, async () =>
+    parseHareruya2Prices(await page(`https://www.hareruya2.com/search?q=${encodeURIComponent(query)}&type=product`)),
   );
 
-const yuyutei = (name: string) =>
-  cached(`price:yuyutei:${name}`, 3 * DAY, async () =>
-    parseYuyutei(await page(`https://yuyu-tei.jp/sell/poc/s/search?search_word=${encodeURIComponent(name)}`)),
+const yuyutei = (query: string) =>
+  cached(`price:yuyutei:${query}`, 3 * DAY, async () =>
+    parseYuyutei(await page(`https://yuyu-tei.jp/sell/poc/s/search?search_word=${encodeURIComponent(query)}`)),
   );
 
 export type OfferWanted = { name: string; number: string; total: string; edition: 'first' | 'unlimited' | null; mirror: boolean };
@@ -120,8 +120,8 @@ export function matchingOffers(offers: readonly ShopOffer[], wanted: OfferWanted
 
 /** Цена карты в японских магазинах, в долларах; null — не нашлось ни у кого. */
 export async function shopPrice(wanted: OfferWanted): Promise<{ usd: number; offer: ShopOffer } | null> {
-  const query = cleanShopName(wanted.name).name;
-  if (query.length < 2) return null;
+  const query = shopQuery(wanted);
+  if (!query) return null;
   // Старых карт у Yuyu-tei нет: промо и сеты с буквенным знаменателем — сразу к Hareruya2
   for (const search of [yuyutei, hareruya2]) {
     const [offer] = matchingOffers(await search(query).catch(() => []), wanted);

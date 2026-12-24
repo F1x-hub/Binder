@@ -1,20 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { viewArt } from '@/lib/card-art';
 import type { OwnedCard } from '@/lib/collection';
-import { binderDb } from '@/lib/db';
 import { formatCardPrice } from '@/lib/format';
 import { displayNames } from '@/lib/names';
+import { chooseShowcase } from '@/lib/own-writes';
 import { setSearchNames } from '@/lib/set-names';
-import { MAX_SHOWCASE, saveShowcase, toggleShowcase } from '@/lib/showcase';
+import { MAX_SHOWCASE, toggleShowcase } from '@/lib/showcase';
 import type { CardView } from '@/lib/useCardViews';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
 import { Button } from '@/ui/Button';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
+import { Chunks } from '@/ui/Chunks';
 import { cx } from '@/ui/cx';
 import { CloseIcon } from '@/ui/Icons';
 import { Skeleton, SkeletonArea } from '@/ui/Skeleton';
 import { TextField } from '@/ui/TextField';
-import { byPrice, numberLabel } from './ProfileParts';
+import { byPrice } from './ProfileParts';
 import styles from './ShowcaseEditor.module.css';
 
 type Props = {
@@ -61,7 +61,8 @@ export function ShowcaseEditor({ open, uid, views, owned, current, onClose }: Pr
   }, [open]);
 
   const query = filter.trim().toLowerCase();
-  const list = useMemo(() => (views ?? []).filter((view) => matches(view, query)).sort(byPrice), [views, query]);
+  // Пока окно закрыто, список не нужен
+  const list = useMemo(() => (open ? (views ?? []) : []).filter((view) => matches(view, query)).sort(byPrice), [open, views, query]);
   const full = selected.length >= MAX_SHOWCASE;
   // Выбор изменён и не сохранён: обновление Binder подождёт
   const saved = current.filter((id) => owned.has(id));
@@ -71,7 +72,7 @@ export function ShowcaseEditor({ open, uid, views, owned, current, onClose }: Pr
     setBusy(true);
     setError(null);
     try {
-      await saveShowcase(binderDb(), uid, selected, owned);
+      await chooseShowcase(uid, selected);
       onClose();
     } catch (failure) {
       console.warn('[binder] витрина не сохранена', failure);
@@ -124,40 +125,34 @@ export function ShowcaseEditor({ open, uid, views, owned, current, onClose }: Pr
         </SkeletonArea>
       ) : (
         <div className={styles.grid}>
-          {list.map((view) => {
-            const position = selected.indexOf(view.docId);
-            const on = position >= 0;
-            const names = displayNames(view.name, view.englishName);
-            return (
-              <button
-                key={view.docId}
-                type="button"
-                aria-pressed={on}
-                disabled={!on && full}
-                className={cx(styles.option, on && styles.on)}
-                onClick={() => setSelected((previous) => toggleShowcase(previous, view.docId))}
-              >
-                <span className={styles.image}>
-                  <CardImage
-                    image={view.image}
-                    limitless={view.limitless}
-                    art={viewArt(view)}
-                    thumb={view.thumb}
-                    name={names.primary}
-                    number={numberLabel(view)}
-                    lang={view.lang}
-                  />
-                  {on && (
-                    <span className={styles.position} aria-hidden="true">
-                      {position + 1}
-                    </span>
-                  )}
-                </span>
-                <span className={styles.name}>{names.primary}</span>
-                <span className={styles.price}>{formatCardPrice(view.price)}</span>
-              </button>
-            );
-          })}
+          <Chunks items={list} blank={{ as: 'div', caption: 53, className: styles.blank }}>
+            {(view) => {
+              const position = selected.indexOf(view.docId);
+              const on = position >= 0;
+              const names = displayNames(view.name, view.englishName);
+              return (
+                <button
+                  key={view.docId}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!on && full}
+                  className={cx(styles.option, on && styles.on)}
+                  onClick={() => setSelected((previous) => toggleShowcase(previous, view.docId))}
+                >
+                  <span className={styles.image}>
+                    <CardCover view={view} badge />
+                    {on && (
+                      <span className={styles.position} aria-hidden="true">
+                        {position + 1}
+                      </span>
+                    )}
+                  </span>
+                  <span className={styles.name}>{names.primary}</span>
+                  <span className={styles.price}>{formatCardPrice(view.price)}</span>
+                </button>
+              );
+            }}
+          </Chunks>
           {list.length === 0 && (
             <p className={styles.empty}>{query ? 'В альбоме нет карт с таким именем или номером.' : 'В альбоме пока нет карт.'}</p>
           )}

@@ -352,6 +352,11 @@
   gap: 8px;
 }
 
+/* Высоту шапки задаёт заголовок: зоны нажатия выходят в отступы поиска */
+.searchHead > .searchLanguage {
+  margin: -12px 0 -12px auto;
+}
+
 .searchClose {
   display: flex;
   align-items: center;

@@ -2,18 +2,16 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
-import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
-import { binderDb } from '@/lib/db';
 import { DECK_SIZE, checkDeck, type DeckCardInfo } from '@/lib/deck-rules';
-import { createDeck, defaultDeckName, type Deck } from '@/lib/decks';
+import type { Deck } from '@/lib/decks';
 import { countLabel, type WordForms } from '@/lib/format';
-import { displayNames } from '@/lib/names';
+import { addDeck } from '@/lib/own-writes';
 import { useCardViews, type CardView } from '@/lib/useCardViews';
 import { deckLines, useDeckInfo } from '@/lib/useDeckInfo';
 import { useDecks } from '@/lib/useDecks';
 import { Button } from '@/ui/Button';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
 import { cx } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { PlusIcon } from '@/ui/Icons';
@@ -46,7 +44,7 @@ export function Decks() {
     setCreating(true);
     setError(null);
     try {
-      const id = await createDeck(binderDb(), uid, defaultDeckName(decks));
+      const { id } = await addDeck(uid);
       navigate(`/decks/${id}`);
     } catch {
       setError('Колода не создалась. Проверь интернет и попробуй ещё раз.');
@@ -151,10 +149,7 @@ function DeckTile({
       <Link href={`/decks/${deck.id}`} className={styles.tileLink} aria-label={`Колода ${deck.name}: открыть конструктор`}>
         <div className={styles.fan} aria-hidden="true">
           {covers.length > 0 ? (
-            covers.map((view) => {
-              const names = displayNames(view.name, view.englishName);
-              return <CardImage key={view.docId} image={view.image} limitless={view.limitless} art={viewArt(view)} thumb={view.thumb} name={names.primary} number={view.localId} />;
-            })
+            covers.map((view) => <CardCover key={view.docId} view={view} />)
           ) : (
             <div className={styles.fanEmpty} />
           )}

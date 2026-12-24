@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { useOwned } from '@/lib/collection-state';
-import { binderDb } from '@/lib/db';
 import { DECK_SIZE, addBlocker, deckTotal, unknownInfo, type DeckCardInfo } from '@/lib/deck-rules';
-import { createDeck, defaultDeckName, setDeckCards, withCount } from '@/lib/decks';
+import { withCount } from '@/lib/decks';
+import { addDeck, changeDeck } from '@/lib/own-writes';
 import { useCardViews, type CardView } from '@/lib/useCardViews';
 import { deckLines, ruleName, useDeckInfo } from '@/lib/useDeckInfo';
 import { useDecks } from '@/lib/useDecks';
@@ -56,12 +56,14 @@ export function AddToDeck({ view, uid }: { view: CardView; uid: string }) {
     setNotice(null);
     try {
       if (deck) {
-        const count = (deck.cards[view.docId] ?? 0) + 1;
-        await setDeckCards(binderDb(), uid, deck.id, withCount(deck.cards, view.docId, count));
+        let count = 0;
+        await changeDeck(uid, deck.id, (cards) => {
+          count = (cards[view.docId] ?? 0) + 1;
+          return withCount(cards, view.docId, count);
+        });
         setDone({ deckId: deck.id, text: `В колоде «${deck.name}» теперь ${count} × эта карта` });
       } else {
-        const name = defaultDeckName(decks);
-        const id = await createDeck(binderDb(), uid, name, { [view.docId]: 1 });
+        const { id, name } = await addDeck(uid, { [view.docId]: 1 });
         setSelected(id);
         setDone({ deckId: id, text: `Создана колода «${name}» с этой картой` });
       }

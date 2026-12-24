@@ -1,6 +1,7 @@
-import { doc, getDoc, writeBatch, type Firestore } from 'firebase/firestore';
+import { doc, writeBatch, type Firestore } from 'firebase/firestore';
 import { activeClubKeys } from '@/lib/club-keys';
 import { cacheGet, cachePut } from '@/lib/kv-cache';
+import { limiter } from '@/lib/limiter';
 import { namesMatch, normalizeNumber } from '@/lib/matching';
 import {
   jpPriceDocId,
@@ -11,6 +12,7 @@ import {
   type JapaneseRef,
   type StoredJapanesePrice,
 } from '@/lib/price-refresh';
+import { priceDoc } from '@/lib/price-docs';
 import { commitPrices, pricesReadOnly } from '@/lib/prices';
 
 // Чистая часть (поиск в JustTCG, форма записей) лежит в price-refresh.ts: её же использует
@@ -19,6 +21,9 @@ export { jpPriceDocId, priceFor } from '@/lib/price-refresh';
 export type { JapaneseRef, StoredJapanesePrice } from '@/lib/price-refresh';
 
 type LocalCache = { day: string; cards: Record<string, StoredJapanesePrice> };
+
+/** Сетов за раз в JustTCG: у бесплатного ключа десять запросов в минуту. */
+const inTurn = limiter(3);
 
 /**
  * Цены одного японского сета. Как у цен TCGdex: кэш браузера на сегодня → общий кэш клуба
@@ -29,7 +34,7 @@ type LocalCache = { day: string; cards: Record<string, StoredJapanesePrice> };
  * (поле server), и любой документ при правилах «только чтение» браузер только читает:
  * запросы JustTCG клуба остаются задаче.
  */
-async function setPrices(db: Firestore, apiKeys: string[], setCode: string, refs: JapaneseRef[], today: string) {
+async function setPrices(db: Firestore, setCode: string, refs: JapaneseRef[], today: string) {
   const docId = jpPriceDocId(setCode);
   const localKey = `prices:${docId}`;
   const numbers = [...new Set(refs.map((ref) => normalizeNumber(ref.number)))];
@@ -37,13 +42,15 @@ async function setPrices(db: Firestore, apiKeys: string[], setCode: string, refs
   if (local?.day === today && numbers.every((number) => local.cards[number]?.d === today)) return local.cards;
 
   const sharedRef = doc(db, 'prices', docId);
-  const data = (await getDoc(sharedRef)).data();
+  const data = await priceDoc(db, docId);
   const known = { ...((data?.cards ?? {}) as Record<string, StoredJapanesePrice>) };
   if (serverManaged(data, today) || pricesReadOnly()) return known;
   const stale = numbers.filter((number) => known[number]?.d !== today);
+  // Ключи нужны, только когда JustTCG и правда спрашивается: обычно цены уже освежила задача
+  const apiKeys = stale.length > 0 ? await activeClubKeys(db) : [];
 
-  if (stale.length > 0 && apiKeys.length > 0) {
-    const { fresh, history, error } = await refreshJapaneseSet(apiKeys, setCode, refs, known, today);
+  if (apiKeys.length > 0) {
+    const { fresh, history, error } = await inTurn(() => refreshJapaneseSet(apiKeys, setCode, refs, known, today));
     if (error) console.warn('[binder] JustTCG:', error.reason);
     if (Object.keys(fresh).length > 0) {
       Object.assign(known, fresh);
@@ -64,7 +71,6 @@ export async function loadJapanesePrices(db: Firestore, refs: JapaneseRef[]): Pr
   const result = new Map<string, number>();
   if (refs.length === 0) return result;
   const today = utcDay();
-  const apiKeys = await activeClubKeys(db);
   const bySet = new Map<string, JapaneseRef[]>();
   for (const ref of refs) {
     const code = ref.setCode.trim().toUpperCase();
@@ -72,7 +78,7 @@ export async function loadJapanesePrices(db: Firestore, refs: JapaneseRef[]): Pr
   }
   await Promise.all(
     [...bySet].map(async ([code, list]) => {
-      const cards = await setPrices(db, apiKeys, code, list, today).catch((error: unknown) => {
+      const cards = await setPrices(db, code, list, today).catch((error: unknown) => {
         console.warn('[binder] цены японских карт недоступны', error);
         return {} as Record<string, StoredJapanesePrice>;
       });
@@ -96,7 +102,7 @@ export async function japaneseMarketId(db: Firestore, ref: JapaneseRef): Promise
   const local = await cacheGet<LocalCache>(`prices:${docId}`, Number.POSITIVE_INFINITY).catch(() => null);
   let stored = local?.cards[number];
   if (!stored?.j) {
-    const shared = ((await getDoc(doc(db, 'prices', docId))).data()?.cards ?? {}) as Record<string, StoredJapanesePrice>;
+    const shared = ((await priceDoc(db, docId))?.cards ?? {}) as Record<string, StoredJapanesePrice>;
     stored = shared[number];
   }
   if (!stored?.j) return null;

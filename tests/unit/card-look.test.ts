@@ -4,12 +4,14 @@ import {
   LOOK_WIDTH,
   bestSimilarity,
   lookFromPixels,
+  lookOdds,
   lookSimilarity,
   lookVerdict,
+  looksFromPixels,
   rankByLook,
 } from '@/lib/card-look';
 import type { Candidate } from '@/lib/matching';
-import { applyLikeness } from '@/scan/useScan';
+import { applyLikeness } from '@/scan/identify';
 
 type Rgb = [number, number, number];
 
@@ -162,4 +164,39 @@ describe('варианты в сканере после сравнения с ф
     expect(next.auto).toBeNull();
     expect(next.bestLook).toBe('30th-149');
   });
+});
+
+describe('отпечатки многих вырезок сразу', () => {
+  const [width, height] = [160, 220];
+  const photo = image(width, height, photoOfA);
+
+  it('вырезка во всю картинку — тот же отпечаток, что по пикселям', () => {
+    const [look] = looksFromPixels(photo, width, height, [[0, 0, 1, 1]]);
+    expect(lookSimilarity(look!, lookFromPixels(photo, width, height))).toBeGreaterThan(0.999);
+  });
+
+  it('вырезка — отпечаток своей части', () => {
+    // Карта занимает середину фото: 80 × 110 от точки 40, 55
+    const [left, top] = [40, 55];
+    const page = image(width, height, (x, y) => {
+      const [cx, cy] = [(x * width - left) / 80, (y * height - top) / 110];
+      return cx >= 0 && cx < 1 && cy >= 0 && cy < 1 ? photoOfA(cx, cy) : [90, 90, 90];
+    });
+    const card = lookFromPixels(image(80, 110, artA), 80, 110);
+    const [inside, whole] = looksFromPixels(page, width, height, [
+      [left / width, top / height, (left + 80) / width, (top + 110) / height],
+      [0, 0, 1, 1],
+    ]);
+    expect(lookSimilarity(inside!, card)).toBeGreaterThan(0.95);
+    expect(lookSimilarity(whole!, card)).toBeLessThan(0.7);
+  });
+});
+
+it('чем больше сходство, тем вероятнее печать; за краями таблицы — крайние значения', () => {
+  const odds = [-1, 0.2, 0.3, 0.42, 0.5, 0.58, 0.7, 1].map(lookOdds);
+  expect(odds).toEqual([...odds].sort((a, b) => a - b));
+  expect(odds[0]).toBe(odds[1]);
+  expect(odds.at(-1)).toBe(odds.at(-2));
+  expect(lookOdds(0.41)).toBeGreaterThan(0.8);
+  expect(lookOdds(0.39)).toBeLessThan(0.8);
 });

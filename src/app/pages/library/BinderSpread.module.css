@@ -211,11 +211,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.missing {
+  position: relative;
+}
+
+/* «+» в том же углу, где у карты альбома «−»: место от высоты подписи не зависит */
+.missing > .add {
+  top: 6px;
+  bottom: auto;
+}
+
 /* Недостающая карта ведёт в магазин: при наведении и фокусе скан проступает, под ним — название магазина */
 .missingLink {
   display: flex;
   flex-direction: column;
-  gap: inherit;
+  gap: 8px;
   min-width: 0;
   border-radius: var(--radius-inner);
   text-decoration: none;
@@ -267,17 +277,49 @@
  * В остальных карманах строка пустая той же высоты, чтобы карты в ряду стояли ровно.
  */
 .setTab {
+  position: relative;
   display: block;
   height: 22px;
   box-sizing: border-box;
   padding-top: 5px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   border-top: 2px solid transparent;
   font-size: 12px;
   line-height: 15px;
   color: var(--muted);
+}
+
+.setName {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.setLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Нажать можно по высоте 44 px: закладка и весь просвет между рядами карт над ней */
+.setLink::before {
+  content: '';
+  position: absolute;
+  inset: -20px 0 -4px;
+}
+
+.setLink:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.setLink:focus-visible {
+  outline: none;
+}
+
+.setLink:focus-visible .setName {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--radius-inner);
 }
 
 /* Черта над каждой картой сета: видно, какие карты к нему относятся, а не только первая */

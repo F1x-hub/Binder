@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { languageFromScript, normalizeLanguage, type CardLanguage } from '@/lib/languages';
 import type { EditionStyle } from '@/lib/photo';
-import { namesMatch, normalizeEnergyType, type Box, type CardAttack, type DetectedCard } from '@/lib/matching';
+import { namesMatch, normalizeEnergyType, sameNumber, type Box, type CardAttack, type DetectedCard } from '@/lib/matching';
 
 /**
  * Распознавание карт моделью DeepSeek. Ключ общий для клуба (config/deepseek, src/lib/club-deepseek.ts),
@@ -235,10 +235,13 @@ export function mergeReread(first: DetectedCard, second: Reread): DetectedCard |
   // Проходы назвали карту по-разному: чтение первого остаётся запасным, ищутся оба
   const { box: _box, alt: _alt, ...firstReading } = first;
   const alt = namesMatch(first.name, second.name) < 0.5 ? { alt: firstReading } : {};
+  // Номера прочитаны разные: на вырезке он верен чаще, но не всегда, поэтому прочитанный первым не теряется
+  const differs = first.number && second.number && !(sameNumber(first.number, second.number) && first.total === second.total);
+  const line = differs && !alt.alt ? { otherLine: { number: first.number, total: first.total, setCode: first.setCode } } : {};
   if (!second.number && first.number) {
     return { ...second, ...stats, ...alt, number: first.number, total: first.total, box: first.box, confidence: Math.min(first.confidence, 0.5) };
   }
-  return { ...second, ...stats, ...alt, box: first.box };
+  return { ...second, ...stats, ...alt, ...line, box: first.box };
 }
 
 /** Сколько ждать ответа модели: обычный ответ — 3–15 с. */

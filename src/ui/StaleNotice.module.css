@@ -1,0 +1,27 @@
+.notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border: var(--border) solid var(--text);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Поп-ап: во всю ширину под шапкой, как полоса обновлений */
+.strip {
+  gap: 8px;
+  padding: 6px 8px 6px 18px;
+  border-width: 0 0 var(--border);
+  border-radius: 0;
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}

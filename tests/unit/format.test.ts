@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_FORMS, DECK_FORMS, NBSP, SET_FORMS, countLabel, formatUsd, invitesLeftLabel } from '@/lib/format';
+import { CARD_FORMS, DECK_FORMS, NBSP, SET_FORMS, countLabel, formatRelease, formatUsd, invitesLeftLabel } from '@/lib/format';
 
 describe('invitesLeftLabel', () => {
   it('пишет остаток приглашений как в макете', () => {
@@ -10,6 +10,14 @@ describe('invitesLeftLabel', () => {
 
   it('при нуле пишет, что приглашений не осталось', () => {
     expect(invitesLeftLabel(0)).toBe('Приглашений не осталось');
+  });
+});
+
+describe('formatRelease', () => {
+  it('не выдумывает месяц и день, если известен только год или месяц', () => {
+    expect(formatRelease('2024-11-08')).toBe('8 ноября 2024 г.');
+    expect(formatRelease('2022-04')).toBe('апрель 2022 г.');
+    expect(formatRelease('1998')).toBe('1998');
   });
 });
 

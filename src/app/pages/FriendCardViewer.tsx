@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
-import { viewArt } from '@/lib/card-art';
+import { viewCover } from '@/lib/card-art';
+import { viewNumber } from '@/lib/card-number';
 import { formatCardPrice } from '@/lib/format';
 import { LANGUAGE_LABELS, htmlLang } from '@/lib/languages';
 import { displayNames } from '@/lib/names';
@@ -9,7 +10,6 @@ import { Card3D } from '@/ui/Card3D';
 import { CardViewer, type ViewMode } from '@/ui/CardViewer';
 import { SetName } from '@/ui/SetName';
 import { TiltCard } from '@/ui/TiltCard';
-import { numberLabel } from './ProfileParts';
 import styles from './FriendCardViewer.module.css';
 
 type Props = {
@@ -34,12 +34,9 @@ export function FriendCardViewer({ view, owner, mine, onClose }: Props) {
   };
   const card = view &&
     names && {
-      image: view.image,
-      limitless: view.limitless,
-      art: viewArt(view),
-      thumb: view.thumb,
+      ...viewCover(view),
       name: names.primary,
-      number: numberLabel(view),
+      number: viewNumber(view),
       holo: view.variant === 'holo' || view.variant === 'reverse',
     };
   return (
@@ -59,7 +56,7 @@ export function FriendCardViewer({ view, owner, mine, onClose }: Props) {
           )}
           <div className={styles.text}>
             <p className={styles.name}>
-              {names.primary} · {numberLabel(view)}
+              {names.primary} · {viewNumber(view)}
             </p>
             {names.secondary && (
               <p className={styles.muted} lang={htmlLang(view.lang)}>

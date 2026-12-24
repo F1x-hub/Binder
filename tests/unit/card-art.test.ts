@@ -4,9 +4,9 @@ import {
   ART_SOURCES,
   artKey,
   candidateArt,
-  checklistArt,
   createArtFinder,
   viewArt,
+  viewCover,
   type ArtCard,
   type ArtFound,
   type ArtSource,
@@ -291,14 +291,16 @@ describe('что известно о карте в разных местах', (
     expect(candidateArt({ ...candidate, approximate: true })).toBeNull();
   });
 
-  it('недостающая карта сета в развороте', () => {
-    expect(checklistArt('id', { id: 'SV2a', name: 'Pokémon 151' }, { localId: '150', name: 'Spearow' })).toMatchObject({
-      lang: 'id',
-      catalog: 'id',
-      set: 'SV2a',
-      number: '150',
-    });
-    expect(checklistArt('id', { id: 'SV2a' }, { localId: '', name: 'Spearow' })).toBeNull();
+  it('номер, который Limitless придумал сам, — не номер', () => {
+    expect(viewArt({ ...base, localId: 'NAN150' })).toBeNull();
+  });
+
+  it('обложка: у карты из списка японский Limitless уже проверен, у остальных — запасной адрес', () => {
+    const view = { ...base, docId: 'SV-P-134_ja', count: 1, image: 'https://scan/low', pictures: ['https://other'], thumb: 'data:x' } as unknown as CardView;
+    expect(viewCover({ ...view, listed: 'SV-P-134' })).toMatchObject({ image: 'https://scan/low', pictures: ['https://other'], limitless: null, thumb: 'data:x' });
+    expect(viewCover(view).limitless).toEqual(base.limitless);
+    const english = { region: 'en', set: 'OBF', number: '125' } as const;
+    expect(viewCover({ ...view, listed: 'sv03-125', limitless: english }).limitless).toEqual(english);
   });
 });
 
@@ -427,12 +429,12 @@ describe('сайты Pokémon Asia', () => {
   });
 
   it('страница индонезийской карты разбирается так же, как тайваньской', () => {
-    const html = `<title>Pikachu | Situs Web Pelatih</title>
+    const html = `<h1 class="pageHeader cardDetail"><span class="evolveMarker">Basic</span> Pikachu </h1>
       <span class="collectorNumber">
                         023/130
                     </span>
       <a href="/id/card-search/list/?expansionCodes=MA6">Booster Pack</a>`;
-    expect(asiaCardFrom('id', 19669, html)).toEqual({
+    expect(asiaCardFrom('id', 19669, html)).toMatchObject({
       detailId: 19669,
       name: 'Pikachu',
       number: '023',

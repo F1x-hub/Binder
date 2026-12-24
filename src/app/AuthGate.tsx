@@ -1,4 +1,3 @@
-import type { User } from 'firebase/auth/web-extension';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { usePageTitle } from '@/app/usePageTitle';
 import { signInWithGoogle, signOutOfBinder } from '@/lib/auth';
@@ -8,12 +7,14 @@ import { CollectionProvider } from '@/lib/collection-state';
 import { formatInviteInput } from '@/lib/invite-code';
 import { MembershipProvider, useMembership } from '@/lib/membership-state';
 import { forgetInvite, rememberInvite } from '@/lib/pending-invite';
+import type { SessionUser } from '@/lib/start';
 import { useJoin } from '@/lib/useJoin';
 import { Button } from '@/ui/Button';
 import { CardStub } from '@/ui/CardStub';
 import { cx } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { ArrowRightIcon } from '@/ui/Icons';
+import { StaleNotice } from '@/ui/StaleNotice';
 import { TextField } from '@/ui/TextField';
 import styles from './AuthGate.module.css';
 
@@ -36,12 +37,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-function MemberGate({ user, children }: { user: User; children: ReactNode }) {
+function MemberGate({ user, children }: { user: SessionUser; children: ReactNode }) {
   const membership = useMembership();
   if (membership.status === 'loading') return null;
   if (membership.status === 'error') return <MembershipError message={membership.message} />;
   if (membership.status === 'not-member') return <JoinPanel user={user} />;
-  return <CollectionProvider uid={user.uid}>{children}</CollectionProvider>;
+  return (
+    <CollectionProvider uid={user.uid}>
+      <StaleNotice />
+      {children}
+    </CollectionProvider>
+  );
 }
 
 function MembershipError({ message }: { message: string }) {
@@ -142,7 +148,7 @@ function SignIn() {
   );
 }
 
-function JoinPanel({ user }: { user: User }) {
+function JoinPanel({ user }: { user: SessionUser }) {
   usePageTitle('Вступление в клуб');
   const { code, setCode, busy, error, submit } = useJoin(user);
 

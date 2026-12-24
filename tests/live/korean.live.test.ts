@@ -52,7 +52,7 @@ describe('корейские карты', () => {
     expect(candidates[0], JSON.stringify(candidates)).toMatchObject({ cardId: 'M6a-135', setId: 'M6a', name: '뮤 ex', lang: 'ko' });
     expect(await scanOk(candidates[0]!.image)).toBe(true);
     const detail = await catalog.card('M6a-135', 'ko');
-    expect(detail.rarity).toBe('Full Art Ultra Rare');
+    expect(detail.rarity).toBe('Futuristic Rare');
   });
 
   it('야나프 001/066 SV4K без кода сета — через японскую пару по числу карт; чужое имя отброшено', async () => {

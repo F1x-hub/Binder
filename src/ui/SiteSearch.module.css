@@ -1,0 +1,20 @@
+/* Строка «искать на официальном сайте»: в каталоге — своя панель, в поиске сканера — под найденным */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 44px;
+}
+
+.text {
+  flex: 1 1 240px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Текст кнопки стоит по краю строки: её отступы уходят за край */
+.action {
+  margin: 0 -10px;
+}

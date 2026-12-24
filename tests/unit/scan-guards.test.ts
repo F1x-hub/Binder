@@ -3,7 +3,8 @@ import { findByStats } from '@/lib/catalog';
 import { mergeReread } from '@/lib/deepseek';
 import { byScore, kanaVariants, type Candidate, type DetectedCard } from '@/lib/matching';
 import { scanReport } from '@/scan/scan-report';
-import { applyLikeness, breakLookTies, keptExtras, nameMisread, orderOptions, toNewCard, type Photo, type ScanItem } from '@/scan/useScan';
+import { applyLikeness, breakLookTies, keptExtras, nameMisread, orderOptions } from '@/scan/identify';
+import { languageOf, toNewCard, type Photo, type ScanItem } from '@/scan/useScan';
 import { ART_SOURCES, viewArt } from '@/lib/card-art';
 
 /**
@@ -66,6 +67,17 @@ describe('печати имени — выше находок по HP', () => {
     const radiant = card('S12a-015', { hp: 160 });
     const next = applyLikeness({ status: 'choose', options: [radiant], manual: false }, { 'S12a-015': 0.2, 'M4-013': 0.3 }, [card('M4-013', { byStats: true })]);
     expect(next.options.map((option) => option.cardId)).toEqual(['S12a-015']);
+  });
+});
+
+describe('язык выбранной карты', () => {
+  it.each<[DetectedCard['language'], Partial<Candidate>, DetectedCard['language'], string]>([
+    ['fr', { lang: 'en' }, 'fr', 'французская карта сверяется с английским списком и остаётся французской'],
+    ['ja', { lang: 'zh-tw' }, 'zh-tw', 'модель ошиблась языком, карта выбрана в другом списке'],
+    ['other', { lang: 'en', approximate: true }, 'other', 'язык не определён, карта английского списка — только похожая'],
+    ['other', { lang: 'en' }, 'en', 'язык не определён, а в поиске выбран английский список'],
+  ])('%s → %o: %s (%s)', (language, pick, expected) => {
+    expect(languageOf({ detected: detected({ language }), pick: card('sv03-125', pick) })).toBe(expected);
   });
 });
 

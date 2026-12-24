@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { buyCardOf, buyShop, productUrl, searchUrl } from '@/lib/buy-link';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { listCard } from '@/lib/set-cards';
+import { openAtlas, setAtlasReader } from '@/lib/atlas/load';
+import { buyCard, buyShop, knownBuyUrl, productUrl, searchUrl } from '@/lib/buy-link';
 import type { ArtCard } from '@/lib/card-art';
+import type { TcgdexLanguage } from '@/lib/languages';
+import { readAtlas } from '../atlas';
 
 const card = (extra: Partial<ArtCard>): ArtCard => ({ lang: 'ja', catalog: 'ja', set: 'SV2a', number: '001', name: 'フシギダネ', ...extra });
 
@@ -29,13 +33,35 @@ describe('где купить недостающую карту', () => {
     expect(productUrl(611291)).toBe('https://www.tcgplayer.com/product/611291');
   });
 
-  it('карман сета TCGdex — как есть, японского сета вне базы — по коду Limitless', () => {
-    const art = card({});
-    expect(buyCardOf({ number: '1', name: 'x', art })).toBe(art);
-    expect(buyCardOf({ number: '1', name: 'Gastly', limitless: { region: 'jp', set: 'MBG', number: '1' } })).toMatchObject({
-      lang: 'ja', catalog: 'ja', cardId: null, set: 'MBG', number: '1', englishName: 'Gastly',
+});
+
+describe('страница карты из списка расширения', () => {
+  beforeAll(() => setAtlasReader(readAtlas));
+  afterAll(() => setAtlasReader(() => Promise.reject(new Error('списка нет'))));
+
+  const listed = async (lang: TcgdexLanguage, id: string) => {
+    const atlas = (await openAtlas(lang))!;
+    return listCard(atlas, atlas.find(id));
+  };
+
+  it('товар известен сразу и без сети', async () => {
+    expect(knownBuyUrl(await listed('ja', 'tp:612915'))).toBe(productUrl(612915));
+    expect(knownBuyUrl(await listed('en', 'sv03-125'))).toMatch(/^https:\/\/www\.tcgplayer\.com\/product\/\d+$/);
+  });
+
+  it('карт азиатских изданий на TCGplayer нет, даже если у их японской пары товар есть', async () => {
+    expect(knownBuyUrl(await listed('ko', 'SV2a-001'))).toBeNull();
+  });
+
+  it('поиску магазина — сет, номер и оба имени; у карты без номера — только имена', async () => {
+    expect(buyCard(await listed('ja', 'PCG5-065'))).toMatchObject({ lang: 'ja', set: 'PCG5', number: '065', englishName: 'Vibrava' });
+    expect(buyCard({ ...(await listed('ja', 'PCG5-065')), localId: '' })).toEqual({
+      lang: 'ja',
+      catalog: null,
+      set: null,
+      number: '',
+      name: 'ビブラーバ',
+      englishName: 'Vibrava',
     });
-    expect(buyCardOf({ number: '1', name: 'ゴース', limitless: { region: 'jp', set: 'MBG', number: '1' } })!.englishName).toBeNull();
-    expect(buyCardOf({ number: '1', name: 'x' })).toBeNull();
   });
 });

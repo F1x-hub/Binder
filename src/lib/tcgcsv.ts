@@ -1,4 +1,6 @@
+import { productFrom, type Product, type RawProduct } from '@/lib/atlas/product';
 import { cached } from '@/lib/kv-cache';
+import { limiter } from '@/lib/limiter';
 
 /**
  * Цены TCGplayer без ключа и лимитов.
@@ -36,15 +38,53 @@ export function quotesFrom(rows: readonly RawQuote[]): Record<number, PrintingQu
   return quotes;
 }
 
+/** Ответы этой вкладки за сегодня: цену из одного ответа берут сотни карт, читать его каждый раз из IndexedDB долго. */
+const today = new Map<string, Promise<Record<number, PrintingQuote[]>>>();
+
+/** Файлов цен за раз: у большого альбома сетов больше сотни. */
+const inTurn = limiter(6);
+
 /** Цены всех карт сета TCGplayer: один запрос в сутки на сет. */
 export function groupQuotes(groupId: number, category = TCGPLAYER_JAPAN): Promise<Record<number, PrintingQuote[]>> {
-  return cached(`tcgcsv:${category}:${groupId}`, DAY, async () => {
-    const response = await fetch(`https://tcgcsv.com/tcgplayer/${category}/${groupId}/prices`);
-    if (response.status === 404) return {};
-    if (!response.ok) throw new Error(`TCGCSV ответил ${response.status}`);
-    return quotesFrom(((await response.json()) as { results?: RawQuote[] }).results ?? []);
+  const key = `${new Date().toISOString().slice(0, 10)}:${category}:${groupId}`;
+  const known = today.get(key);
+  if (known) return known;
+  const task = cached(`tcgcsv:${category}:${groupId}`, DAY, async () => {
+    return inTurn(async () => {
+      const response = await fetch(`https://tcgcsv.com/tcgplayer/${category}/${groupId}/prices`);
+      if (response.status === 404) return {};
+      if (!response.ok) throw new Error(`TCGCSV ответил ${response.status}`);
+      return quotesFrom(((await response.json()) as { results?: RawQuote[] }).results ?? []);
+    });
   });
+  today.set(key, task);
+  task.catch(() => today.delete(key));
+  return task;
 }
+
+/** Сет TCGplayer: «M5: Abyss Eye», «ME07: Flowing Fists» с кодом FLO; changed — когда в нём что-то поменялось. */
+export type ProductGroup = { id: number; name: string; code: string; published: string | null; changed: number };
+
+/** День выхода. Если его у группы нет, TCGCSV ставит время своей выгрузки: «2026-12-21T20:00:06.34». */
+export const publishedOf = (value: string | undefined): string | null => (value?.endsWith('T00:00:00') ? value.slice(0, 10) : null);
+
+async function results<T>(path: string): Promise<T[]> {
+  const response = await fetch(`https://tcgcsv.com/tcgplayer/${path}`);
+  if (!response.ok) throw new Error(`TCGCSV ответил ${response.status}`);
+  return ((await response.json()) as { results?: T[] }).results ?? [];
+}
+
+/** Все сеты каталога TCGplayer, один запрос. */
+export async function productGroups(category: number): Promise<ProductGroup[]> {
+  type Raw = { groupId: number; name: string; abbreviation?: string | null; publishedOn?: string; modifiedOn?: string };
+  return (await results<Raw>(`${category}/groups`)).map((raw) => ({
+    id: raw.groupId, name: raw.name.trim(), code: raw.abbreviation?.trim() ?? '', published: publishedOf(raw.publishedOn), changed: Date.parse(raw.modifiedOn ?? '') || 0,
+  }));
+}
+
+/** Карты сета. */
+export const groupProducts = async (category: number, groupId: number): Promise<Product[]> =>
+  (await results<RawProduct>(`${category}/${groupId}/products`)).flatMap((raw) => productFrom(raw) ?? []);
 
 /** Продажи одной печати в одном состоянии: точки «день — рыночная цена», от новых к старым. */
 export type SalesLine = { printing: string; condition: string; sold: number; points: Array<{ day: string; price: number }> };

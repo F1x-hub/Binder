@@ -1,11 +1,14 @@
-import { doc, getDoc, writeBatch, type Firestore } from 'firebase/firestore';
+import { doc, writeBatch, type Firestore } from 'firebase/firestore';
 import { cardCacheKey } from '@/lib/catalog';
 import { versionKey } from '@/lib/card-version';
 import type { Variant } from '@/lib/collection';
 import { cacheGet, cachePut, cached } from '@/lib/kv-cache';
 import type { TcgdexLanguage } from '@/lib/languages';
+import { limiter } from '@/lib/limiter';
+import { priceDoc } from '@/lib/price-docs';
 import {
   mapLimit,
+  priceFromCard,
   refreshTcgdexPrices,
   serverManaged,
   utcDay,
@@ -44,6 +47,9 @@ export async function commitPrices(batch: ReturnType<typeof writeBatch>, what: s
 
 type LocalPrices = { day: string; cards: Record<string, CardPrice> };
 
+/** Обращений к базам карт за раз на всю страницу: цены нужны сразу во многих сетах. */
+const inTurn = limiter(6);
+
 /**
  * Цены карт одного сета. Порядок самый экономный:
  * 1) кэш этого браузера на сегодня — без запросов вообще;
@@ -52,6 +58,7 @@ type LocalPrices = { day: string; cards: Record<string, CardPrice> };
  *    и в историю prices/{setId}/months/{yyyy-mm}, из которой потом строятся графики.
  * Документ, который освежает ежедневная задача (поле server), браузер только читает:
  * у TCGdex спрашиваются лишь карты, которых в нём ещё нет (добавлены после задачи), и без записи.
+ * ask ложно — третьего шага нет: карт, о которых общий кэш не знает, нет и в ответе.
  */
 async function setPrices(
   db: Firestore,
@@ -59,6 +66,7 @@ async function setPrices(
   setId: string,
   cardIds: string[],
   today: string,
+  ask: boolean,
 ): Promise<Map<string, CardPrice>> {
   const result = new Map<string, CardPrice>();
   const docId = priceDocId(lang, setId);
@@ -70,7 +78,7 @@ async function setPrices(
   }
 
   const sharedRef = doc(db, 'prices', docId);
-  const data = (await getDoc(sharedRef)).data();
+  const data = await priceDoc(db, docId);
   const shared = (data?.cards ?? {}) as Record<string, StoredPrice>;
   const byServer = serverManaged(data, today);
   const stale: string[] = [];
@@ -80,8 +88,9 @@ async function setPrices(
     if (byServer ? !stored : stored?.d !== today) stale.push(id);
   }
 
-  if (stale.length > 0) {
-    const fresh = await refreshTcgdexPrices(lang, stale, today);
+  if (!ask) for (const id of stale) result.delete(id);
+  if (ask && stale.length > 0) {
+    const fresh = await inTurn(() => refreshTcgdexPrices(lang, stale, today));
     for (const [id, card] of fresh.details) void cachePut(cardCacheKey(id, lang), card);
     for (const [id, price] of fresh.prices) result.set(id, price);
     if (!byServer && Object.keys(fresh.updates).length > 0) {
@@ -106,6 +115,15 @@ export function needsVersionPrice(card: { version?: string | null; variant?: Var
   return Boolean(card.version) || card.variant === 'reverse';
 }
 
+/** Цена Cardmarket в евро из карточки базы: у издания, узора и реверса — своя. */
+export function euroOf(
+  detail: Parameters<typeof priceFromCard>[0] & Parameters<typeof versionPrice>[0],
+  card: Parameters<typeof needsVersionPrice>[0],
+): number | null {
+  if (!needsVersionPrice(card)) return priceFromCard(detail).e;
+  return versionPrice(detail, { variant: card.variant ?? 'normal', version: card.version ?? null }).e;
+}
+
 /**
  * Цены версий по ID документа альбома: прямо из карточки TCGdex, раз в день на карту. В общий кэш
  * клуба они не идут: версии есть у немногих карт, а форма документов prices/… не меняется.
@@ -119,15 +137,18 @@ export async function loadVersionPrices(
     if (!card.cardId || !card.catalog) return null;
     const { cardId, catalog } = card;
     const price = await cached(`vprice:${catalog}:${cardId}:${versionKey(card.variant, card.version)}:${today}`, 36 * 60 * 60 * 1000, async () =>
-      versionPrice(await tcgdexApi.card(cardId, catalog), { variant: card.variant ?? 'normal', version: card.version ?? null }),
+      versionPrice(await inTurn(() => tcgdexApi.card(cardId, catalog)), { variant: card.variant ?? 'normal', version: card.version ?? null }),
     ).catch(() => null);
     return price && (price.u !== null || price.e !== null) ? ([card.docId, price] as const) : null;
   });
   return new Map(entries.filter((entry) => entry !== null));
 }
 
-/** Цены для набора карт, по сетам параллельно. Ключи ответа — priceKey(каталог, ID карты). */
-export async function loadPrices(db: Firestore, cards: CardRef[]): Promise<Map<string, CardPrice>> {
+/**
+ * Цены для набора карт, по сетам параллельно. Ключи ответа — priceKey(каталог, ID карты).
+ * ask: false — только то, что известно в общем кэше клуба, без запросов по карте к TCGdex.
+ */
+export async function loadPrices(db: Firestore, cards: CardRef[], { ask = true } = {}): Promise<Map<string, CardPrice>> {
   const today = utcDay();
   const bySet = new Map<string, { lang: TcgdexLanguage; setId: string; ids: Set<string> }>();
   for (const { cardId, setId, lang } of cards) {
@@ -138,7 +159,7 @@ export async function loadPrices(db: Firestore, cards: CardRef[]): Promise<Map<s
   }
   const parts = await Promise.all(
     [...bySet.values()].map(async ({ lang, setId, ids }) => {
-      const prices = await setPrices(db, lang, setId, [...ids], today);
+      const prices = await setPrices(db, lang, setId, [...ids], today, ask);
       return [...prices].map(([id, price]) => [priceKey(lang, id), price] as const);
     }),
   );

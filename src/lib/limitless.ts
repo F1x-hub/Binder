@@ -89,6 +89,10 @@ function englishNumber(number: string): string | null {
   return match ? `${match[1]}${Number(match[2])}` : null;
 }
 
+/** Энергия колоды: на карте напечатан код «GRA», а у Limitless она под буквой «G». */
+export const ENERGY_LETTERS: Readonly<Record<string, string>> = { GRA: 'G', FIR: 'R', WAT: 'W', LIG: 'L', PSY: 'P', FIG: 'F', DAR: 'D', MET: 'M', FAI: 'Y' };
+const japaneseNumber = (printed: string): string => ENERGY_LETTERS[normalizeNumber(printed)] ?? normalizeNumber(printed);
+
 /**
  * Адрес скана на CDN. У японских карт номер без ведущих нулей («MBG_3»),
  * у английских — из трёх цифр («MEP_073»). Регистр кода сета важен: «SV2a», «MBG».
@@ -97,7 +101,11 @@ export function limitlessImage(ref: LimitlessRef, size: LimitlessSize): string |
   const set = limitlessSetCode(ref.region, ref.set);
   const number = normalizeNumber(ref.number);
   if (!/^[A-Za-z0-9-]{1,12}$/.test(set) || !number) return null;
-  if (ref.region === 'jp') return `${CDN}/tpc/${set}/${set}_${number}_R_JP_${size}.png`;
+  if (ref.region === 'jp') {
+    const file = japaneseNumber(number);
+    // Энергии набора SP4 лежат под строчными буквами: «SP4_r»
+    return `${CDN}/tpc/${set}/${set}_${set === 'SP4' && file.length === 1 && !/\d/.test(file) ? file.toLowerCase() : file}_R_JP_${size}.png`;
+  }
   const file = englishNumber(number);
   return file ? `${CDN}/tpci/${set}/${set}_${file}_R_EN_${size}.png` : null;
 }
@@ -151,7 +159,7 @@ async function fetchCard(set: string, number: string, query: string): Promise<Ra
  */
 export async function findJapaneseCard(setCode: string, printedNumber: string): Promise<LimitlessCard | null> {
   const set = limitlessSetCode('jp', setCode);
-  const number = normalizeNumber(printedNumber);
+  const number = japaneseNumber(printedNumber);
   if (!/^[A-Za-z0-9-]{1,12}$/.test(set) || !/^[A-Z0-9]{1,8}$/.test(number)) return null;
   // Найденная карта хранится 30 дней, отсутствие — сутки: новые сеты появляются в Limitless через несколько дней
   const key = `limitless:jp:${set.toUpperCase()}:${number}`;
@@ -183,7 +191,7 @@ export async function findJapaneseCard(setCode: string, printedNumber: string): 
  */
 export async function englishNameOf(setCode: string, printedNumber: string): Promise<string | null> {
   const set = limitlessSetCode('jp', setCode);
-  const number = normalizeNumber(printedNumber);
+  const number = japaneseNumber(printedNumber);
   if (!/^[A-Za-z0-9-]{1,12}$/.test(set) || !/^[A-Z0-9]{1,8}$/.test(number)) return null;
   const scanned = await cacheGet<LimitlessCard>(`limitless:jp:${set.toUpperCase()}:${number}`, 30 * DAY);
   if (scanned?.englishName) return scanned.englishName;
@@ -203,7 +211,7 @@ export type JapaneseCardText = { original: Record<string, unknown>; english: Rec
 /** Текст японской карты для страницы карточки: два запроса, кэш на 30 дней. */
 export async function japaneseCardText(setCode: string, printedNumber: string): Promise<JapaneseCardText | null> {
   const set = limitlessSetCode('jp', setCode);
-  const number = normalizeNumber(printedNumber);
+  const number = japaneseNumber(printedNumber);
   if (!/^[A-Za-z0-9-]{1,12}$/.test(set) || !/^[A-Z0-9]{1,8}$/.test(number)) return null;
   const key = `limitless:text:${set.toUpperCase()}:${number}`;
   const known = await cacheGet<JapaneseCardText>(key, 30 * DAY);

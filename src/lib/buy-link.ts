@@ -1,16 +1,19 @@
-import type { ArtCard } from '@/lib/card-art';
+import { placeOf } from '@/lib/atlas/listed';
+import { viewArt, type ArtCard } from '@/lib/card-art';
+import type { CardView } from '@/lib/card-view';
 import { cached } from '@/lib/kv-cache';
 import { catalogFor } from '@/lib/languages';
-import { englishNameOf, type LimitlessRef } from '@/lib/limitless';
+import { englishNameOf } from '@/lib/limitless';
 import { normalizeNumber } from '@/lib/matching';
 import { englishProduct, productForVersion } from '@/lib/price-finder';
 import { speciesIn } from '@/lib/species-names';
 import { tcgplayerMatches, trainerByNumber } from '@/lib/tcgplayer-match';
 
 /**
- * Где купить карту, которой нет в альбоме: страница этой карты на TCGplayer. Товар ищется тем же
- * сопоставлением, что цены и обложки; не нашёлся — поиск TCGplayer по имени и номеру. Корейских,
- * тайваньских, китайских, индонезийских и тайских карт на TCGplayer нет — для них поиск eBay.
+ * Где купить карту, которой нет в альбоме: страница этой карты на TCGplayer. Товар знает список карт
+ * расширения, а если нет — он ищется тем же сопоставлением, что цены и обложки; не нашёлся — поиск TCGplayer
+ * по имени и номеру. Корейских, тайваньских, китайских, индонезийских и тайских карт на TCGplayer нет — для них
+ * поиск eBay.
  */
 export type BuyShop = 'TCGplayer' | 'eBay';
 
@@ -51,13 +54,17 @@ export function searchUrl(card: ArtCard, englishName: string | null): string {
 
 export const productUrl = (productId: number) => `https://www.tcgplayer.com/product/${productId}`;
 
-/** Карта недостающего кармана: из списка сета TCGdex или, у японских сетов вне базы, из Limitless. */
-export function buyCardOf(pocket: { number: string; name: string; art?: ArtCard | null; limitless?: LimitlessRef | null }): ArtCard | null {
-  if (pocket.art) return pocket.art;
-  if (!pocket.limitless) return null;
-  const { region, set, number } = pocket.limitless;
-  // Каталог здесь японский: сет ищется по коду («MBG»), а не по имени и числу карт, которого нет
-  return { lang: region === 'jp' ? 'ja' : 'en', catalog: region === 'jp' ? 'ja' : 'en', cardId: null, set, number, name: pocket.name, englishName: latin(pocket.name) };
+/** Страница карты, если её товар знает список карт расширения: сразу и без сети. */
+export function knownBuyUrl(view: CardView): string | null {
+  if (buyShop(view) !== 'TCGplayer') return null;
+  const found = placeOf(view);
+  const product = found && found.atlas.productOf(found.index);
+  return product ? productUrl(product) : null;
+}
+
+/** Что о карте знает поиск магазина; у карты без номера — только имя. */
+export function buyCard(view: CardView): ArtCard {
+  return viewArt(view) ?? { lang: view.lang, catalog: null, set: null, number: '', name: view.name, englishName: view.englishName };
 }
 
 async function nameFor(card: ArtCard): Promise<string | null> {

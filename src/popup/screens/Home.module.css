@@ -50,9 +50,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Прокрутка нужна, только когда сверху добавились полосы: обновления или «нет связи» */
 .main {
   flex-grow: 1;
   min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 18px;

@@ -1,0 +1,28 @@
+/* Пустое место карты, до которой далеко: силуэт карты и место под подпись (--caption) */
+.card {
+  min-width: 0;
+  padding-bottom: var(--caption);
+}
+
+.card::before {
+  content: '';
+  display: block;
+  aspect-ratio: 63 / 88;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+:global([data-theme='retro']) .card::before {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+/* Строка без карты */
+.line {
+  height: var(--caption);
+}
+
+/* Строка таблицы с чертой снизу */
+.row td {
+  height: calc(var(--caption) + var(--border));
+  padding-block: 0;
+}

@@ -1,4 +1,4 @@
-import type { User } from 'firebase/auth/web-extension';
+import type { SessionUser } from '@/lib/start';
 import { useJoin } from '@/lib/useJoin';
 import { Brand } from '@/ui/Brand';
 import { Button } from '@/ui/Button';
@@ -7,7 +7,7 @@ import { TextField } from '@/ui/TextField';
 import styles from './Welcome.module.css';
 
 /** Вошёл через Google, но ещё не участник: нужен код приглашения. */
-export function Join({ user, onSignOut }: { user: User; onSignOut: () => void }) {
+export function Join({ user, onSignOut }: { user: SessionUser; onSignOut: () => void }) {
   const { code, setCode, busy, error, submit } = useJoin(user);
 
   return (

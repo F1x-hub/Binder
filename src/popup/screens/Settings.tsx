@@ -1,5 +1,5 @@
-import type { User } from 'firebase/auth/web-extension';
 import type { Member } from '@/lib/membership';
+import type { SessionUser } from '@/lib/start';
 import { AccountSummary, SettingsSections } from '@/settings/SettingsSections';
 import type { ThemeId } from '@/theme/themes';
 import { cx } from '@/ui/cx';
@@ -8,7 +8,7 @@ import popup from '../Popup.module.css';
 import styles from './Settings.module.css';
 
 type Props = {
-  user: User;
+  user: SessionUser;
   member: Member;
   theme: ThemeId;
   onTheme: (id: ThemeId) => void;

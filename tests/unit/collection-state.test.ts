@@ -7,7 +7,24 @@ const card = { docId: 'sv03-125', count: 1 } as OwnedCard;
 describe('ownedOf: что видят страницы альбома', () => {
   it('загруженный альбом — карты, без ошибки', () => {
     const byId = new Map([[card.docId, card]]);
-    expect(ownedOf({ status: 'ready', cards: [card], byId })).toEqual({ cards: [card], byId, ready: true, error: null });
+    expect(ownedOf({ status: 'ready', cards: [card], byId, live: true, problem: null })).toEqual({
+      cards: [card],
+      byId,
+      ready: true,
+      live: true,
+      error: null,
+      stale: null,
+    });
+  });
+
+  it('альбом с прошлого раза показан, но свежим не считается, и причина названа', () => {
+    const byId = new Map([[card.docId, card]]);
+    const problem = { message: 'нет связи с базой', code: 'unavailable' };
+    const owned = ownedOf({ status: 'ready', cards: [card], byId, live: false, problem });
+    expect(owned).toMatchObject({ cards: [card], ready: true, live: false, error: null });
+    expect(owned.stale).toBe(albumErrorMessage('unavailable'));
+    // Пока база ещё только отвечает, пугать нечем
+    expect(ownedOf({ status: 'ready', cards: [card], byId, live: false, problem: null }).stale).toBeNull();
   });
 
   it('пока грузится — пусто и без ошибки, как раньше', () => {

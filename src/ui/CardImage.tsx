@@ -1,17 +1,19 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
 import { cardArt, type ArtCard } from '@/lib/card-art';
 import { LANGUAGE_LABELS, type CardLanguage } from '@/lib/languages';
 import { limitlessImage, type LimitlessRef } from '@/lib/limitless';
 import { usePrefersPhoto } from '@/lib/my-photos';
-import { cardImage } from '@/lib/tcgdex';
+import { pictureUrls } from '@/lib/tcgdex';
 import { cx } from '@/ui/cx';
 import { useCardArt } from '@/ui/useCardArt';
 import styles from './CardImage.module.css';
 
-type Props = {
+export type CardImageProps = {
   /** Адрес скана в TCGdex без размера и формата (или готовый файл другой базы) */
   image?: string;
-  /** Где взять скан в Limitless TCG, если в TCGdex его нет или он не загрузился */
+  /** Другие известные адреса скана, лучшие первыми: если image нет или он не загрузился */
+  pictures?: readonly string[];
+  /** Где взять скан в Limitless TCG, если в других местах его нет или он не загрузился */
   limitless?: LimitlessRef | null;
   /**
    * Что известно о карте, чтобы найти её скан в сети (src/lib/card-art.ts), если ни один
@@ -34,27 +36,33 @@ type Props = {
   className?: string;
 };
 
+/** Пока скан грузится, на его месте видна карта серого цвета, а у крупного — его же миниатюра (CardImage.module.css). */
+const showLoaded = (event: SyntheticEvent<HTMLImageElement>) => {
+  event.currentTarget.dataset.loaded = '';
+};
+
 /**
- * Карта: официальный скан из TCGdex, потом скан из Limitless TCG, потом скан, найденный в сети
- * (src/lib/card-art.ts), потом своё фото, а если нет и его (карта друга, другой браузер) —
- * табличка с именем и номером. Пока скан ищется, видно своё фото или табличка.
+ * Карта: известные сканы по порядку (pictureUrls в src/lib/tcgdex.ts: миниатюре — самый быстрый, крупно — самый
+ * чёткий), потом скан, найденный в сети (src/lib/card-art.ts), потом своё фото, а если нет и его (карта друга,
+ * другой браузер) — табличка с именем и номером. Пока скан ищется, видно своё фото или табличка.
  * Если для карты выбрано «Моё фото» (src/lib/my-photos.ts), своё фото идёт первым.
  */
-export function CardImage({ image, limitless, art, thumb, name, number, lang, quality = 'low', fallback, className }: Props) {
+export function CardImage({ image, pictures = [], limitless, art, thumb, name, number, lang, quality = 'low', fallback, className }: CardImageProps) {
   const mine = usePrefersPhoto(thumb);
   const frame = useRef<HTMLDivElement>(null);
-  const known = [
-    mine ? thumb : null,
-    cardImage(image, quality),
-    limitless ? limitlessImage(limitless, quality === 'high' ? 'LG' : 'SM') : null,
-  ].filter((source): source is string => Boolean(source));
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const knownSrc = known.find((source) => !failed.has(source)) ?? null;
+  const firstOf = (size: 'low' | 'high') =>
+    [mine ? thumb : null, ...pictureUrls([image, ...pictures], size), limitless ? limitlessImage(limitless, size === 'high' ? 'LG' : 'SM') : null].find(
+      (source): source is string => Boolean(source) && !failed.has(source!),
+    ) ?? null;
+  const knownSrc = firstOf(quality);
   // В сети ищем, только если ни один известный скан не загрузился и карту хоть кто-то может знать
   const query = !knownSrc && cardArt.covers(art) ? art : null;
   const found = useCardArt(query, frame);
   const foundSrc = found ? (quality === 'high' ? found.high : found.low) : null;
   const src = knownSrc ?? (foundSrc && !failed.has(foundSrc) ? foundSrc : null);
+  // Миниатюра крупной карты обычно уже в кэше браузера: пока грузится большой скан, карта видна сразу
+  const under = quality === 'high' && src && src !== thumb ? (knownSrc ? firstOf('low') : found?.low) : null;
   const broken = (source: string) => {
     setFailed((previous) => new Set(previous).add(source));
     if (query && source === foundSrc) cardArt.forget(query);
@@ -74,8 +82,12 @@ export function CardImage({ image, limitless, art, thumb, name, number, lang, qu
           key={src}
           src={src}
           alt={name}
-          loading="lazy"
+          loading={quality === 'high' ? 'eager' : 'lazy'}
+          fetchPriority={quality === 'high' ? 'high' : 'auto'}
+          decoding="async"
           className={cx(styles.image, src === thumb && styles.photo)}
+          style={under && under !== src ? ({ '--under': `url("${under}")` } as CSSProperties) : undefined}
+          onLoad={showLoaded}
           onError={() => broken(src)}
         />
       ) : thumb ? (

@@ -1,47 +1,35 @@
-import { onSnapshot } from 'firebase/firestore';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { cardsOf, ownedFromDoc, type OwnedCard } from '@/lib/collection';
-import { binderDb } from '@/lib/db';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import type { OwnedCard } from '@/lib/collection';
+import { useLive, type Live, type Problem } from '@/lib/live-store';
+import { byDocId, ownAlbum } from '@/lib/own';
 
 export type CollectionState =
   | { status: 'loading' }
-  | { status: 'ready'; cards: OwnedCard[]; byId: ReadonlyMap<string, OwnedCard> }
+  /** live — альбом пришёл с сервера; иначе это копия с прошлого раза, и problem говорит, почему свежего нет */
+  | { status: 'ready'; cards: OwnedCard[]; byId: ReadonlyMap<string, OwnedCard>; live: boolean; problem: Problem | null }
   /** code — код ошибки Firestore (`permission-denied`, `unavailable`…), если он есть */
   | { status: 'error'; message: string; code?: string };
 
 const CollectionContext = createContext<CollectionState>({ status: 'loading' });
 const RetryContext = createContext<() => void>(() => undefined);
 
+export function collectionOf(live: Live<OwnedCard[]>): CollectionState {
+  if (live.status === 'loading') return { status: 'loading' };
+  if (live.status === 'error') return { status: 'error', ...live.problem };
+  return { status: 'ready', cards: live.value, byId: byDocId(live.value), live: live.live, problem: live.problem };
+}
+
 /**
- * Альбом участника: живая подписка на members/{uid}/cards. byId — по ID документа.
- * uid null — подписки нет, альбом «загружается» (так поиск в шапке ждёт первого фокуса).
- *
- * Без связи Firestore отдаёт пустой снимок из кэша памяти, и пустой альбом выглядел бы
- * настоящим. Поэтому пустой снимок из кэша — это ошибка «нет связи»; подписка при этом
- * жива, и с появлением связи альбом придёт сам.
+ * Альбом участника: копия с прошлого раза, а следом живая подписка на members/{uid}/cards
+ * (src/lib/live-store.ts). byId — по ID документа. uid null — подписки нет, альбом «загружается»
+ * (так поиск в шапке ждёт первого фокуса).
  */
 export function CollectionProvider({ uid, children }: { uid: string | null; children: ReactNode }) {
-  const [state, setState] = useState<CollectionState>({ status: 'loading' });
-  // После ошибки Firestore подписку закрывает, «Обновить» открывает её заново
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
-
-  useEffect(() => {
-    setState({ status: 'loading' });
-    if (!uid) return;
-    return onSnapshot(
-      cardsOf(binderDb(), uid),
-      (snapshot) => {
-        if (snapshot.empty && snapshot.metadata.fromCache) {
-          setState({ status: 'error', message: 'Offline: empty snapshot from cache', code: 'unavailable' });
-          return;
-        }
-        const cards = snapshot.docs.map((item) => ownedFromDoc(item.id, item.data()));
-        setState({ status: 'ready', cards, byId: new Map(cards.map((card) => [card.docId, card])) });
-      },
-      (error) => setState({ status: 'error', message: error.message, code: error.code }),
-    );
-  }, [uid, attempt]);
+  const live = useLive(ownAlbum, uid);
+  const state = useMemo(() => collectionOf(live), [live]);
+  const retry = useCallback(() => {
+    if (uid) ownAlbum.retry(uid);
+  }, [uid]);
 
   return (
     <RetryContext.Provider value={retry}>
@@ -74,23 +62,34 @@ export function albumErrorMessage(code: string | undefined): string {
 }
 
 const EMPTY: ReadonlyMap<string, OwnedCard> = new Map();
+const NO_CARDS: OwnedCard[] = [];
 
 export type Owned = {
   cards: OwnedCard[];
   byId: ReadonlyMap<string, OwnedCard>;
+  /** Альбом есть: свежий или с прошлого раза */
   ready: boolean;
+  /** Альбом свежий. По копии с прошлого раза нельзя сказать, что карты в альбоме нет */
+  live: boolean;
   /** Причина по-русски, если альбом не загрузился; null — загружается или загружен */
   error: string | null;
+  /** Причина по-русски, почему показан альбом с прошлого раза; null — он свежий или вот-вот обновится */
+  stale: string | null;
 };
 
 /** То, что отдаёт useOwned, без React: пока альбом грузится или не загрузился — пусто. */
 export function ownedOf(state: CollectionState): Owned {
-  if (state.status === 'ready') return { cards: state.cards, byId: state.byId, ready: true, error: null };
-  return { cards: [], byId: EMPTY, ready: false, error: state.status === 'error' ? albumErrorMessage(state.code) : null };
+  if (state.status === 'ready') {
+    const { cards, byId, live, problem } = state;
+    return { cards, byId, ready: true, live, error: null, stale: problem ? albumErrorMessage(problem.code) : null };
+  }
+  const error = state.status === 'error' ? albumErrorMessage(state.code) : null;
+  return { cards: NO_CARDS, byId: EMPTY, ready: false, live: false, error, stale: null };
 }
 
 /** Карты альбома, пока он грузится — пусто. retry открывает подписку заново после ошибки. */
 export function useOwned(): Owned & { retry: () => void } {
   const retry = useContext(RetryContext);
-  return { ...ownedOf(useCollection()), retry };
+  const state = useCollection();
+  return useMemo(() => ({ ...ownedOf(state), retry }), [state, retry]);
 }

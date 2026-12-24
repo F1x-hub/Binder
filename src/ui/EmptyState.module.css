@@ -23,7 +23,9 @@
   text-wrap: pretty;
 }
 
+/* Кнопка — по своему тексту: в панели во всю ширину страницы она иначе тянулась бы от края до края */
 .action {
+  align-self: flex-start;
   margin-top: 8px;
 }
 
@@ -32,7 +34,8 @@
  * и одна главная кнопка. Без панели, прямо на фоне страницы.
  */
 .page {
-  min-height: clamp(360px, 70vh, 680px);
+  /* Своя высота (--empty-height) — если под экраном есть что-то ещё, и это должно быть видно сразу */
+  min-height: var(--empty-height, clamp(360px, 70vh, 680px));
   display: flex;
   flex-direction: column;
   align-items: center;

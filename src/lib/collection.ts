@@ -15,7 +15,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { isVersion } from '@/lib/card-version';
-import { baseDocId, catalogFor, catalogIdOf, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
+import { baseDocId, catalogFor, catalogIdOf, fromSafeId, isCardLanguage, type CardLanguage, type TcgdexLanguage } from '@/lib/languages';
 import { normalizeNumber } from '@/lib/matching';
 
 export type Variant = 'normal' | 'holo' | 'reverse';
@@ -105,7 +105,7 @@ export function ownedFromDoc(docId: string, data: DocumentData): OwnedCard {
     docId,
     cardId: catalog ? catalogIdOf(docId, lang) : null,
     catalog,
-    setId: typeof data.setId === 'string' ? data.setId : '',
+    setId: typeof data.setId === 'string' ? fromSafeId(data.setId) : '',
     lang,
     count: typeof data.count === 'number' ? data.count : 1,
     ...(variant ? { variant } : {}),
@@ -117,9 +117,12 @@ export function ownedFromDoc(docId: string, data: DocumentData): OwnedCard {
   };
 }
 
-/** Группа в альбоме: сет каталога или код сета, напечатанный на карте вне базы. */
-export function setKey(card: Pick<OwnedCard, 'catalog' | 'setId' | 'lang'>): string {
-  return card.catalog ? `${card.catalog}:${card.setId}` : `x:${card.lang}:${card.setId}`;
+/**
+ * Группа в альбоме: сет каталога, сет из списка карт (group: колоды и наборы, которых нет в каталоге)
+ * или код сета, напечатанный на карте, которой нет нигде.
+ */
+export function setKey(card: Pick<OwnedCard, 'catalog' | 'setId' | 'lang'> & { group?: string }): string {
+  return card.catalog ? `${card.catalog}:${card.setId}` : (card.group ?? `x:${card.lang}:${card.setId}`);
 }
 
 const slug = (value: string) =>
@@ -128,8 +131,8 @@ const slug = (value: string) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '');
 
-/** Короткий отпечаток имени (FNV-1a), если на карте не прочитан код сета. */
-function fingerprint(value: string): string {
+/** Короткий отпечаток строки (FNV-1a): имени, если на карте не прочитан код сета. */
+export function fingerprint(value: string): string {
   let hash = 0x811c9dc5;
   for (const char of value.normalize('NFKC').toLowerCase()) {
     hash ^= char.codePointAt(0)!;
@@ -137,6 +140,9 @@ function fingerprint(value: string): string {
   }
   return hash.toString(36);
 }
+
+/** Номер карты в ID её записи: «065» и «65» — один. */
+export const numberSlug = (number: string) => slug(normalizeNumber(number)) || '0';
 
 /**
  * Карта вне базы: ID документа из языка, кода сета и номера, чтобы повторный скан той же
@@ -150,7 +156,7 @@ export function customCard(lang: CardLanguage, printed: PrintedCard): { docId: s
     // различить их по напечатанному нечем
     return { docId: `x-${lang}-${set ? `${set}-` : ''}${fingerprint(printed.name)}-nonum`.slice(0, 60), setId: set || 'NOSET' };
   }
-  const number = slug(normalizeNumber(printed.number)) || '0';
+  const number = numberSlug(printed.number);
   const key = set ? `${set}-${number}` : `${fingerprint(printed.englishName ?? printed.name)}-${number}`;
   return { docId: `x-${lang}-${key}`.slice(0, 60), setId: set || 'NOSET' };
 }

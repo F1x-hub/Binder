@@ -23,6 +23,11 @@
   width: auto;
 }
 
+/* После «Добавить»: вопрос о картах того же сета виден без прокрутки */
+.done {
+  --empty-height: 0px;
+}
+
 .doneActions {
   display: flex;
   flex-wrap: wrap;

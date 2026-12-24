@@ -6,3 +6,10 @@
   flex-direction: column;
   gap: 28px;
 }
+
+/* Узкое окно: поля меньше, чтобы карты шли хотя бы по две в ряд. Шапка — с теми же полями (PageHeader) */
+@media (max-width: 560px) {
+  .main {
+    padding: 24px 16px 40px;
+  }
+}

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { buyShop, findBuyLink, searchUrl } from '@/lib/buy-link';
-import type { ArtCard } from '@/lib/card-art';
+import { buyCard, buyShop, findBuyLink, knownBuyUrl, searchUrl } from '@/lib/buy-link';
+import type { CardView } from '@/lib/card-view';
 
 /** Дольше этого страница карты не ждётся: открывается поиск магазина. */
 const WAIT = 4000;
 
 /**
- * Ссылка на страницу карты в магазине, в новой вкладке. Товар ищется, когда на карту навели или поставили
- * фокус, поэтому к нажатию адрес обычно уже точный; если нет — нажатие ждёт его, но не дольше WAIT
+ * Ссылка на страницу карты в магазине, в новой вкладке. Обычно её товар уже известен (список карт расширения);
+ * если нет, он ищется, когда на карту навели или поставили фокус. Нажатие ждёт адрес, но не дольше WAIT
  * (потом браузер перестал бы считать открытие вкладки ответом на нажатие).
  */
-export function BuyLink({ card, label, className, children }: { card: ArtCard; label: string; className?: string; children: ReactNode }) {
-  const [url, setUrl] = useState<string | null>(null);
+export function BuyLink({ card: view, label, className, children }: { card: CardView; label: string; className?: string; children: ReactNode }) {
+  const card = buyCard(view);
+  const [found, setUrl] = useState<string | null>(null);
+  const url = knownBuyUrl(view) ?? found;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -22,9 +24,9 @@ export function BuyLink({ card, label, className, children }: { card: ArtCard; l
 
   const find = async (): Promise<string> => {
     const link = await findBuyLink(card).catch(() => null);
-    const found = link?.url ?? searchUrl(card, null);
-    if (mounted.current) setUrl(found);
-    return found;
+    const target = link?.url ?? searchUrl(card, null);
+    if (mounted.current) setUrl(target);
+    return target;
   };
   const prefetch = () => {
     if (url === null) void find();

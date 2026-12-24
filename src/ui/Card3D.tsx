@@ -17,9 +17,7 @@ import {
   type Sample,
   type Spin,
 } from '@/lib/card-spin';
-import type { ArtCard } from '@/lib/card-art';
-import type { LimitlessRef } from '@/lib/limitless';
-import { CardImage } from '@/ui/CardImage';
+import { CardImage, type CardImageProps } from '@/ui/CardImage';
 import { cx } from '@/ui/cx';
 import styles from './Card3D.module.css';
 
@@ -29,17 +27,9 @@ export const CARD_BACK = '/card-back.webp';
 /** Слои торца по толщине карты: от −0.5 (у рубашки) до 0.5 (у лица), без самих граней. */
 const EDGE_LAYERS = [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42];
 
-type Props = {
-  image?: string;
-  limitless?: LimitlessRef | null;
-  /** Что известно о карте, чтобы найти скан в сети (CardImage) */
-  art?: ArtCard | null;
-  thumb?: string | null;
-  name: string;
-  number?: string;
+type Props = Pick<CardImageProps, 'image' | 'pictures' | 'limitless' | 'art' | 'thumb' | 'name' | 'number' | 'className'> & {
   /** Голо и реверс переливаются радугой */
   holo?: boolean;
-  className?: string;
 };
 
 /** Поворот в покое: лёгкий наклон, чтобы с первого взгляда было видно, что карта объёмная */
@@ -66,7 +56,8 @@ const reducedMotion = () =>
  * стрелки — поворот на 15° (с Shift — на 45°), 0 — ровно, + и − — приближение. При «уменьшить
  * движение» нет инерции и анимаций переворота. В теме Ретро нет блика и перелива.
  */
-export function Card3D({ image, limitless, art, thumb, name, number, holo = false, className }: Props) {
+export function Card3D({ holo = false, className, ...image }: Props) {
+  const { name, number } = image;
   const stage = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const zoomBox = useRef<HTMLDivElement>(null);
@@ -291,7 +282,7 @@ export function Card3D({ image, limitless, art, thumb, name, number, holo = fals
         <div ref={zoomBox} className={styles.zoom}>
           <div ref={card} className={styles.card}>
             <div className={cx(styles.face, styles.front)}>
-              <CardImage image={image} limitless={limitless} art={art} thumb={thumb} name={name} number={number} quality="high" className={styles.image} />
+              <CardImage {...image} quality="high" className={styles.image} />
               <span className={cx(styles.sheen, holo && styles.holo)} aria-hidden="true" />
             </div>
             <div className={cx(styles.face, styles.back)} aria-hidden="true">

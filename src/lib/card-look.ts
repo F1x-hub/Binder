@@ -16,10 +16,11 @@
  */
 
 import { candidateArt, cardArt } from '@/lib/card-art';
+import { limiter } from '@/lib/limiter';
 import { candidateLimitless, limitlessImage } from '@/lib/limitless';
 import type { Box, Candidate } from '@/lib/matching';
 import { cropRect } from '@/lib/photo';
-import { cardImage } from '@/lib/tcgdex';
+import { pictureUrls } from '@/lib/tcgdex';
 
 export const LOOK_WIDTH = 16;
 export const LOOK_HEIGHT = 22;
@@ -57,15 +58,16 @@ export function lookFromPixels(data: ArrayLike<number>, width: number, height: n
       counts[cell]! += 1;
     }
   }
+  return normalized((channel, cell) => (counts[cell] ? sums[channel * CELLS + cell]! / counts[cell]! : 0));
+}
+
+/** Отпечаток из средних по клеткам: каждый канал приводится к среднему 0 и разбросу 1. */
+function normalized(average: (channel: number, cell: number) => number): Look {
   const look = new Float32Array(CELLS * 3);
   for (let channel = 0; channel < 3; channel++) {
     const offset = channel * CELLS;
     let mean = 0;
-    for (let cell = 0; cell < CELLS; cell++) {
-      const value = counts[cell] ? sums[offset + cell]! / counts[cell]! : 0;
-      look[offset + cell] = value;
-      mean += value;
-    }
+    for (let cell = 0; cell < CELLS; cell++) mean += look[offset + cell] = average(channel, cell);
     mean /= CELLS;
     let spread = 0;
     for (let cell = 0; cell < CELLS; cell++) spread += (look[offset + cell]! - mean) ** 2;
@@ -73,6 +75,52 @@ export function lookFromPixels(data: ArrayLike<number>, width: number, height: n
     for (let cell = 0; cell < CELLS; cell++) look[offset + cell] = (look[offset + cell]! - mean) / divisor;
   }
   return look;
+}
+
+/** Прямоугольник в долях картинки: [слева, сверху, справа, снизу]. */
+type Rect = readonly [number, number, number, number];
+
+/**
+ * Отпечатки многих вырезок одной картинки. Каждый канал один раз складывается нарастающим итогом от левого
+ * верхнего угла, и среднее любой клетки любой вырезки — четыре чтения, а не перебор её пикселей.
+ */
+export function looksFromPixels(data: ArrayLike<number>, width: number, height: number, rects: readonly Rect[]): Look[] {
+  const line = width + 1;
+  const totals = [0, 1, 2].map(() => new Float64Array(line * (height + 1)));
+  const [luma, redGreen, yellowBlue] = totals as [Float64Array, Float64Array, Float64Array];
+  for (let y = 0; y < height; y++) {
+    let [a, b, c] = [0, 0, 0];
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      const [red, green, blue] = [data[at]!, data[at + 1]!, data[at + 2]!];
+      const to = (y + 1) * line + x + 1;
+      luma[to] = luma[to - line]! + (a += 0.299 * red + 0.587 * green + 0.114 * blue);
+      redGreen[to] = redGreen[to - line]! + (b += red - green);
+      yellowBlue[to] = yellowBlue[to - line]! + (c += (red + green) / 2 - blue);
+    }
+  }
+  /** Сумма от угла до точки с дробными координатами: пиксель закрашен ровно, доли берутся по площади. */
+  const upTo = (sums: Float64Array, x: number, y: number): number => {
+    const [left, top] = [Math.min(Math.floor(x), width - 1), Math.min(Math.floor(y), height - 1)];
+    const [dx, dy] = [x - left, y - top];
+    const at = top * line + left;
+    return (sums[at]! * (1 - dx) + sums[at + 1]! * dx) * (1 - dy) + (sums[at + line]! * (1 - dx) + sums[at + line + 1]! * dx) * dy;
+  };
+  const corners = new Float64Array((LOOK_WIDTH + 1) * (LOOK_HEIGHT + 1) * 3);
+  return rects.map(([x0, y0, x1, y1]) => {
+    const [cellWidth, cellHeight] = [((x1 - x0) * width) / LOOK_WIDTH, ((y1 - y0) * height) / LOOK_HEIGHT];
+    let at = 0;
+    for (const sums of totals) {
+      for (let row = 0; row <= LOOK_HEIGHT; row++) {
+        for (let col = 0; col <= LOOK_WIDTH; col++) corners[at++] = upTo(sums, x0 * width + col * cellWidth, y0 * height + row * cellHeight);
+      }
+    }
+    const step = LOOK_WIDTH + 1;
+    return normalized((channel, cell) => {
+      const from = channel * step * (LOOK_HEIGHT + 1) + Math.floor(cell / LOOK_WIDTH) * step + (cell % LOOK_WIDTH);
+      return (corners[from + step + 1]! - corners[from + step]! - corners[from + 1]! + corners[from]!) / (cellWidth * cellHeight);
+    });
+  });
 }
 
 /** Сходство двух отпечатков от −1 до 1: 1 — тот же рисунок, около 0 — ничего общего. */
@@ -141,6 +189,34 @@ export function lookVerdict(likeness: Readonly<Record<string, number>>): LookVer
   };
 }
 
+/**
+ * Во сколько раз такое сходство чаще у той самой печати, чем у чужой: 17 карт «золотого» набора в 36 прогонах
+ * стенда против 364 чужих пар. У своей печати бывает и 0.43 (блик на голо), у чужой с другим рисунком — до 0.55.
+ */
+const ODDS: ReadonlyArray<readonly [look: number, odds: number]> = [
+  [0.2, 0.04],
+  [0.25, 0.06],
+  [0.3, 0.11],
+  [0.35, 0.27],
+  [0.4, 0.8],
+  [0.45, 2.4],
+  [0.5, 5.6],
+  [0.55, 19],
+  [0.6, 60],
+  [0.65, 130],
+  [0.7, 300],
+];
+
+/** На сколько умножить вероятность печати, если её обложка похожа на фото на look. */
+export function lookOdds(look: number): number {
+  const at = ODDS.findIndex(([known]) => look < known);
+  if (at === 0) return ODDS[0]![1];
+  if (at === -1) return ODDS[ODDS.length - 1]![1];
+  const [low, below] = ODDS[at - 1]!;
+  const [high, above] = ODDS[at]!;
+  return below * (above / below) ** ((look - low) / (high - low));
+}
+
 // ---- Браузер: холст и загрузка картинок ----
 
 /** Размер, до которого картинка уменьшается перед отпечатком: четыре пикселя на клетку. */
@@ -178,27 +254,34 @@ export function photoLooks(canvas: HTMLCanvasElement, box: Box | null, single: b
     return look ? [look] : null;
   }
   const [left, top, w, h] = box;
-  const looks: Look[] = [];
-  for (const grow of GROW) {
-    for (const dx of SHIFT) {
-      for (const dy of SHIFT) {
-        const x0 = Math.max(0, left - w * grow + w * dx) * width;
-        const y0 = Math.max(0, top - h * grow + h * dy) * height;
-        const x1 = Math.min(1, left + w * (1 + grow) + w * dx) * width;
-        const y1 = Math.min(1, top + h * (1 + grow) + h * dy) * height;
-        if (x1 - x0 < 16 || y1 - y0 < 16) continue;
-        const look = sample(canvas, x0, y0, x1 - x0, y1 - y0);
-        if (look) looks.push(look);
-      }
-    }
-  }
-  return looks.length > 0 ? looks : null;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  const rects: Rect[] = GROW.flatMap((grow) =>
+    SHIFT.flatMap((dx) =>
+      SHIFT.map(
+        (dy) => [clamp(left - w * grow + w * dx), clamp(top - h * grow + h * dy), clamp(left + w * (1 + grow) + w * dx), clamp(top + h * (1 + grow) + h * dy)] as const,
+      ),
+    ),
+  ).filter(([x0, y0, x1, y1]) => (x1 - x0) * width >= 16 && (y1 - y0) * height >= 16);
+  if (rects.length === 0) return null;
+  // Карта с запасом читается с холста один раз, уменьшенной: восемь пикселей на клетку
+  const area = [Math.min(...rects.map((rect) => rect[0])), Math.min(...rects.map((rect) => rect[1])), Math.max(...rects.map((rect) => rect[2])), Math.max(...rects.map((rect) => rect[3]))] as const;
+  const [areaWidth, areaHeight] = [area[2] - area[0], area[3] - area[1]];
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round((LOOK_WIDTH * 8 * areaWidth) / w));
+  small.height = Math.max(1, Math.round((LOOK_HEIGHT * 8 * areaHeight) / h));
+  const context = small.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(canvas, area[0] * width, area[1] * height, areaWidth * width, areaHeight * height, 0, 0, small.width, small.height);
+  const { data } = context.getImageData(0, 0, small.width, small.height);
+  return looksFromPixels(
+    data,
+    small.width,
+    small.height,
+    rects.map(([x0, y0, x1, y1]) => [(x0 - area[0]) / areaWidth, (y0 - area[1]) / areaHeight, (x1 - area[0]) / areaWidth, (y1 - area[1]) / areaHeight] as const),
+  );
 }
 
-/**
- * Адреса обложки кандидата в том порядке, в каком их показывает CardImage: скан из каталога
- * (маленький), потом скан Limitless.
- */
 /** Обложка варианта из src/lib/card-art.ts (официальная база, TCGplayer, сайты Pokémon Asia). */
 async function artCover(candidate: Candidate): Promise<string | null> {
   const card = candidateArt(candidate);
@@ -207,57 +290,60 @@ async function artCover(candidate: Candidate): Promise<string | null> {
   return found?.low ?? null;
 }
 
+/**
+ * Адреса обложки кандидата, быстрые первыми (pictureUrls). Скан Limitless — самый лёгкий, 136 × 189: отпечатку
+ * хватает и его, а сравнивать бывает нужно больше сотни печатей.
+ */
 export function coverUrls(candidate: Candidate): string[] {
   const limitless = candidateLimitless(candidate);
-  return [cardImage(candidate.image, 'low'), limitless ? limitlessImage(limitless, 'SM') : null].filter((url): url is string =>
-    Boolean(url),
-  );
+  const known = pictureUrls([candidate.image, ...(candidate.pictures ?? [])], 'low').map((url) => url.replace(/(_R_(?:JP|EN))_SM\.png$/, '$1_XS.png'));
+  return [...new Set([...known, limitless ? limitlessImage(limitless, 'XS') : null])].filter((url): url is string => Boolean(url));
 }
 
 /**
  * Сходство карты на фото с каждым вариантом: ID карты → сходство. Вариант без обложки или с
- * обложкой, которая не загрузилась, в ответ не попадает. Обложки грузятся по шесть сразу.
+ * обложкой, которая не загрузилась, в ответ не попадает. findArt ищет обложку, которой нет среди известных
+ * адресов (старые японские карты, промо MEP), — ту же, что сканер показывает в варианте; null — не искать.
  */
 export async function likenessOf(
   photo: readonly Look[],
   options: readonly Candidate[],
-  findArt: (candidate: Candidate) => Promise<string | null> = artCover,
+  findArt: ((candidate: Candidate) => Promise<string | null>) | null = artCover,
 ): Promise<Record<string, number>> {
   const result: Record<string, number> = {};
-  const queue = [...options];
-  const worker = async () => {
-    for (let option = queue.shift(); option; option = queue.shift()) {
+  await Promise.all(
+    options.map(async (option) => {
       let look: Look | null = null;
       for (const url of coverUrls(option)) {
         look = await coverLook(url);
         if (look) break;
       }
-      // Скана нет ни в TCGdex, ни в Limitless (старые японские карты, промо MEP): обложка из
-      // других источников (src/lib/card-art.ts) — та же, что сканер показывает в варианте
-      if (!look) {
+      if (!look && findArt) {
         const url = await findArt(option).catch(() => null);
         if (url) look = await coverLook(url);
       }
       if (look) result[option.cardId] = Math.round(bestSimilarity(photo, look) * 1000) / 1000;
-    }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
+    }),
+  );
   return result;
 }
 
 /** Отпечатки обложек на время жизни вкладки: обложка одна и та же у всех сканов. */
 const covers = new Map<string, Promise<Look | null>>();
+/** Сколько обложек грузится сразу у всех карт фото вместе. */
+const inTurn = limiter(24);
+const COVER_TIMEOUT = 8_000;
 
 /**
  * Отпечаток обложки по адресу. Картинка берётся через fetch, а не через img: у CDN Limitless нет
  * CORS, и холст с такой картинкой нельзя прочитать; расширению fetch разрешён host_permissions.
- * Ошибка — null (обложку не с чем сравнить), она не запоминается.
+ * Ошибка — null (обложку не с чем сравнить), она не запоминается; сервер, который молчит, не держит остальных.
  */
 export function coverLook(url: string): Promise<Look | null> {
   const known = covers.get(url);
   if (known) return known;
-  const pending = (async () => {
-    const response = await fetch(url);
+  const pending = inTurn(async () => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(COVER_TIMEOUT) });
     if (!response.ok) throw new Error(String(response.status));
     const bitmap = await createImageBitmap(await response.blob());
     try {
@@ -265,7 +351,7 @@ export function coverLook(url: string): Promise<Look | null> {
     } finally {
       bitmap.close();
     }
-  })().catch(() => {
+  }).catch(() => {
     covers.delete(url);
     return null;
   });

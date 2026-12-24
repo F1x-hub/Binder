@@ -1,29 +1,9 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { artKey, cardArt, type ArtCard, type ArtFound } from '@/lib/card-art';
+import { watchSeen } from '@/ui/seen';
 
-/**
- * Один наблюдатель на всю страницу: карт в альбоме сотни, у каждой свой был бы лишним.
- * Срабатывает один раз, за 300 px до того, как карта покажется.
- */
-const waiting = new Map<Element, () => void>();
-let observer: IntersectionObserver | null = null;
-
-function sharedObserver(): IntersectionObserver | null {
-  if (typeof IntersectionObserver === 'undefined') return null;
-  observer ??= new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const seen = waiting.get(entry.target);
-        observer?.unobserve(entry.target);
-        waiting.delete(entry.target);
-        seen?.();
-      }
-    },
-    { rootMargin: '300px' },
-  );
-  return observer;
-}
+/** За сколько пикселей до экрана искать скан карты. */
+const MARGIN = 300;
 
 /** Показался ли элемент хоть раз (без ref — сразу да). Пока enabled ложно, не следит. */
 export function useSeen(ref: RefObject<Element | null> | undefined, enabled: boolean): boolean {
@@ -31,17 +11,8 @@ export function useSeen(ref: RefObject<Element | null> | undefined, enabled: boo
   useEffect(() => {
     if (!enabled || seen) return;
     const element = ref?.current;
-    const io = sharedObserver();
-    if (!element || !io) {
-      setSeen(true);
-      return;
-    }
-    waiting.set(element, () => setSeen(true));
-    io.observe(element);
-    return () => {
-      io.unobserve(element);
-      waiting.delete(element);
-    };
+    if (element) return watchSeen(element, MARGIN, () => setSeen(true));
+    setSeen(true);
   }, [enabled, seen, ref]);
   return seen;
 }

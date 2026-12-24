@@ -104,7 +104,7 @@ const facets = new Map<string, CardFacet>([
   ['sv03-200', { types: ['trainer'], rarity: 'Uncommon' }],
 ]);
 
-const ids = (cards: AlbumCard[]) => cards.map((item) => item.docId);
+const ids = (cards: readonly AlbumCard[]) => cards.map((item) => item.docId);
 const only = (filters: Partial<LibraryFilters>) => ids(filterCards(album, facets, { ...NO_FILTERS, ...filters }));
 
 describe('поиск по имени', () => {
@@ -127,6 +127,15 @@ describe('поиск по имени', () => {
     const fresh = { ...gengarJa, setId: 'M9', setName: '新しいセット', setEnglish: 'Brand New Set' };
     expect(matchesQuery(fresh, 'brand new')).toBe(true);
     expect(matchesQuery(fresh, '新しい')).toBe(true);
+  });
+
+  it('имя по-русски — на слух, вместе с номером и сетом', () => {
+    expect(matchesQuery(gengarJa, 'генгар')).toBe(true);
+    expect(matchesQuery(gengarJa, 'генгар sv2a')).toBe(true);
+    expect(matchesQuery(megaGengar, 'мега генгар ех')).toBe(true);
+    expect(matchesQuery(gengarJa, 'мега генгар')).toBe(false);
+    expect(matchesQuery(gengarJa, 'пикачу')).toBe(false);
+    expect(matchesQuery(pokemon, 'Покемон')).toBe(true);
   });
 
   it('без регистра и диакритики, все слова запроса', () => {
@@ -238,7 +247,7 @@ describe('сеты', () => {
   it('группы в порядке карт и пояснение у карт вне базы', () => {
     const groups = groupBySet(sortCards(album, 'number'));
     expect(groups.map((group) => group.key)).toEqual(['en:sv03', 'ja:SV2a', 'x:ja:MBG']);
-    expect(groups[2]!.note).toBe('японская карта, нет в базе TCGdex');
+    expect(groups[2]!.note).toBe('японская карта, нет ни в одной базе');
     expect(groups[0]!.note).toBeNull();
   });
 
@@ -271,6 +280,14 @@ describe('сеты', () => {
     expect(setCountLabel([first, second], 197)).toBe('0 из 197 карт · +2 секретных');
     expect(setCountLabel([first], 197)).toBe('0 из 197 карт · +1 секретная');
     expect(setCountLabel([], 197)).toBe('0 из 197 карт');
+    expect(setCountLabel([], 21)).toBe('0 из 21 карты');
+  });
+
+  it('карта, которой нет в каталоге, но которая есть в списке, лежит в своём сете и без пояснения', () => {
+    const flygon = card('x-ja-011-flygon', { catalog: null, cardId: null, lang: 'ja', listed: 'tp:612915', group: 'ja:tp24125', setName: 'Flygon Constructed Starter Deck' });
+    const [group] = groupBySet([flygon]);
+    expect(group).toMatchObject({ key: 'ja:tp24125', note: null });
+    expect(filterChoices([flygon], facets).sets).toEqual([{ value: 'ja:tp24125', label: 'Flygon Constructed Starter Deck · JP' }]);
   });
 
   it('дороже всего — только карты с ценой', () => {
@@ -297,20 +314,17 @@ describe('пункты фильтров', () => {
 });
 
 describe('карманы биндера', () => {
-  const checklist = [
-    { id: 'sv03-124', localId: '124', name: 'Charmeleon' },
-    { id: 'sv03-125', localId: '125', name: 'Charizard ex' },
-    { id: 'sv03-126', localId: '126', name: 'Larvesta' },
-  ];
+  const listed = (base: AlbumCard, id: string): AlbumCard => ({ ...base, listed: id });
+  const checklist = ['124', '125', '126'].map((number) => listed(card(`sv03-${number}`, { localId: number, count: 0 }), `sv03-${number}`));
 
-  it('разворот сета: недостающие карты — пустые карманы с номером, копии рядом', () => {
-    const pockets = checklistPockets([dracaufeu, charizard, pidgey], checklist);
-    expect(pockets.map((pocket) => (pocket.kind === 'missing' ? `·${pocket.number}` : pocket.key))).toEqual([
-      '·124',
-      'sv03-125',
-      'sv03-125_fr',
-      '·126',
-      'sv03-162',
+  it('разворот сета: недостающие карты — на своих местах, копии рядом, чужие для списка — в конце', () => {
+    const pockets = checklistPockets([listed(dracaufeu, 'sv03-125'), listed(charizard, 'sv03-125'), pidgey], checklist);
+    expect(pockets.map((pocket) => `${pocket.kind} ${pocket.key}`)).toEqual([
+      'missing missing:sv03-124',
+      'card sv03-125',
+      'card sv03-125_fr',
+      'missing missing:sv03-126',
+      'card sv03-162',
     ]);
   });
 

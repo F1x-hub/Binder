@@ -1,0 +1,9 @@
+.field {
+  display: inline-flex;
+  align-items: center;
+}
+
+.label {
+  font-size: 14px;
+  color: var(--muted);
+}

@@ -7,7 +7,7 @@ const active = (location: string, uid: string | null = 'me123') =>
 
 describe('разделы шапки вкладки', () => {
   it('без «Боя», главная первой', () => {
-    expect(SECTIONS.map((section) => section.label)).toEqual(['Главная', 'Альбом', 'Колоды', 'Друзья']);
+    expect(SECTIONS.map((section) => section.label)).toEqual(['Главная', 'Альбом', 'Каталог', 'Колоды', 'Друзья']);
     expect(SECTIONS.map((section) => section.path as string)).not.toContain('/battle');
   });
 
@@ -16,6 +16,9 @@ describe('разделы шапки вкладки', () => {
     expect(active('/library')).toEqual(['Альбом']);
     expect(active('/card/sv03-125')).toEqual(['Альбом']);
     expect(active('/scan')).toEqual(['Альбом']);
+    expect(active('/catalog')).toEqual(['Каталог']);
+    expect(active('/catalog/ja/SV2a-094')).toEqual(['Каталог']);
+    expect(active('/set/ja/SV2a')).toEqual(['Каталог']);
     expect(active('/decks/abc')).toEqual(['Колоды']);
     expect(active('/friends')).toEqual(['Друзья']);
     expect(active('/u/friend42')).toEqual(['Друзья']);

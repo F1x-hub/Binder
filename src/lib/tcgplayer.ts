@@ -1,4 +1,5 @@
 import { cached } from '@/lib/kv-cache';
+import { limiter } from '@/lib/limiter';
 import { namesMatch, normalizeNumber, sameNumber } from '@/lib/matching';
 
 /**
@@ -141,7 +142,8 @@ export function attackName(text: string): string | null {
     .replace(/\[[^\]]*\]/g, '')
     .replace(/\([^)]*\)\s*$/, '')
     .trim();
-  return name || null;
+  // «Attack 1» — заглушка: названия атаки у товара нет
+  return name && !/^Attack \d$/.test(name) ? name : null;
 }
 
 function attacksOf(attributes: RawProduct['customAttributes']): { attacks?: string[] } {
@@ -192,18 +194,28 @@ async function searchPage(query: string, setName: string | null, from: number, l
   };
 }
 
-/** Все карты сета TCGplayer: 1–4 страницы по 50, кэш на 30 дней (сеты до BW не меняются). */
+/** Дальше выдача не читается: у самого частого имени, Pikachu, 827 английских товаров (23 декабря 2026). */
+const MOST = 1500;
+const slot = limiter(6);
+
+/**
+ * Все товары выдачи: первая страница говорит, сколько их, остальные читаются разом. Одного начала мало: порядок —
+ * по продажам, он меняется, и карта, которую не покупают, стоит последней. Страница изредка отвечает 500, поэтому
+ * каждая спрашивается до двух раз.
+ */
+async function allProducts(query: string, setName: string | null, line?: TcgplayerLine): Promise<TcgplayerProduct[]> {
+  const read = (from: number) => slot(() => searchPage(query, setName, from, line).catch(() => searchPage(query, setName, from, line)));
+  const first = await read(0);
+  const rest: number[] = [];
+  for (let from = PAGE; from < Math.min(first.total, MOST); from += PAGE) rest.push(from);
+  const all = [first, ...(await Promise.all(rest.map(read)))].flatMap(({ products }) => products);
+  return [...new Map(all.map((product) => [product.id, product])).values()];
+}
+
+/** Все карты сета TCGplayer, кэш на 30 дней (сеты до BW не меняются). */
 export function tcgplayerSet(setName: string): Promise<TcgplayerProduct[]> {
   // «set3»: в кэше прежних версий у товаров нет атак и ID сета (по нему берутся цены)
-  return cached(`tcgplayer:set3:${setName}`, 30 * DAY, async () => {
-    const products: TcgplayerProduct[] = [];
-    for (let from = 0; from < 600; from += PAGE) {
-      const page = await searchPage('', setName, from);
-      products.push(...page.products);
-      if (from + PAGE >= page.total || page.products.length === 0) break;
-    }
-    return products;
-  });
+  return cached(`tcgplayer:set3:${setName}`, 30 * DAY, () => allProducts('', setName));
 }
 
 /** Японские сеты TCGplayer: urlValue и название («SM12a: TAG TEAM GX: Tag All Stars»). Один запрос, кэш на неделю. */
@@ -239,20 +251,12 @@ export function setUrlsLike(sets: ReadonlyArray<{ url: string; name: string }>, 
 }
 
 /**
- * Все товары с этим английским именем во всём японском каталоге: до 4 страниц по 50, кэш на неделю.
- * Нужен сканеру (src/lib/catalog.ts, tcgplayerCandidates): у Flygon товаров больше сотни, и промо
- * ADV-P 033 на первой странице нет.
+ * Все товары с этим английским именем во всём каталоге, кэш на неделю. Нужен сканеру (src/lib/catalog.ts,
+ * tcgplayerCandidates) и ценам: у Flygon товаров больше сотни, и промо ADV-P 033 на первой странице нет.
+ * Имя с номером («Eevee 337/414») поиск понимает не всегда. «findall4»: под «findall3» лежат первые 200 товаров.
  */
 export function tcgplayerSearchAll(query: string, line: TcgplayerLine = 'pokemon-japan'): Promise<TcgplayerProduct[]> {
-  return cached(`tcgplayer:findall3:${line === 'pokemon' ? 'en:' : ''}${query.toLowerCase()}`, 7 * DAY, async () => {
-    const products: TcgplayerProduct[] = [];
-    for (let from = 0; from < 4 * PAGE; from += PAGE) {
-      const page = await searchPage(query, null, from, line);
-      products.push(...page.products);
-      if (from + PAGE >= page.total || page.products.length === 0) break;
-    }
-    return products;
-  });
+  return cached(`tcgplayer:findall4:${line === 'pokemon' ? 'en:' : ''}${query.toLowerCase()}`, 7 * DAY, () => allProducts(query, null, line));
 }
 
 /** Поиск по английскому имени во всём японском каталоге: первая страница, кэш на неделю. */

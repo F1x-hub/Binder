@@ -212,7 +212,8 @@ export async function loadCollectionHistory(db: Firestore, views: CardView[], to
   const months = historyMonths(13, today);
   const pairs = ids.flatMap((docId) => months.map((month) => [docId, month] as const));
   const docs: MonthDocs = new Map();
-  await mapLimit(pairs, 8, async ([docId, month]) => {
+  // Помногу сразу: спрошенное вместе Firestore отправляет одним запросом, а по восемь — друг за другом
+  await mapLimit(pairs, 60, async ([docId, month]) => {
     const key = `${docId}|${month}|${today}`;
     let pending = reading.get(key);
     if (!pending) {

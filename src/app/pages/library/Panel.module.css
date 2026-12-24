@@ -11,6 +11,12 @@
   box-shadow: var(--panel-shadow);
 }
 
+@media (max-width: 560px) {
+  .panel {
+    padding: 16px;
+  }
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;

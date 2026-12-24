@@ -1,0 +1,106 @@
+/* Карта списка: размеры те же, что у карты альбома (library/AlbumCard.module.css) */
+.tile {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.imageWrap {
+  position: relative;
+}
+
+.cardLink {
+  display: block;
+  border-radius: var(--radius-card);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cardLink:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/*
+ * Карты нет в альбоме: бледнее и с приглушённым цветом. Не серая, как в развороте биндера: здесь карту ищут по
+ * картинке. Наведение и фокус показывают её как есть.
+ */
+.missing img {
+  filter: saturate(0.4);
+  opacity: 0.5;
+}
+
+.tile img {
+  transition:
+    opacity 0.15s ease,
+    filter 0.15s ease;
+}
+
+.missing:is(:hover, :focus-within) img {
+  filter: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile img {
+    transition: none;
+  }
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-height: 36px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.found .name {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  min-height: 18px;
+}
+
+.missing .name {
+  font-weight: 500;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.number,
+.set {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.set {
+  min-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.price {
+  flex-shrink: 0;
+}

@@ -5,9 +5,10 @@ import { cnCatalog } from '@/lib/cn-catalog';
 import type { Variant } from '@/lib/collection';
 import { cacheGet, cachePut } from '@/lib/kv-cache';
 import { englishNameOf } from '@/lib/limitless';
+import { catalogFor } from '@/lib/languages';
 import { namesMatch, normalizeNumber } from '@/lib/matching';
 import type { CardPrice, PriceOrigin } from '@/lib/price-refresh';
-import type { CardView } from '@/lib/useCardViews';
+import type { CardView } from '@/lib/card-view';
 import { shopPrice } from '@/lib/shop-prices';
 import { setIdOf } from '@/lib/tcgdex';
 import { mechanicOf, speciesIn } from '@/lib/species-names';
@@ -33,7 +34,7 @@ import { tcgplayerMatches } from '@/lib/tcgplayer-match';
  * 4. shop — цена в японском магазине (Yuyu-tei, Hareruya2; бывает и последняя перед распродажей);
  * 5. asking — за сколько карту предлагают на TCGplayer (дешевле магазина — вместо него); потом — старые продажи и худшие состояния (condition);
  * 6. edition — цена другого издания или печати этой же карты;
- * 7. pair — цена японской карты с тем же сетом и номером (для ko, zh-tw, id, th);
+ * 7. pair — цена японской карты: у ko, zh-tw, id, th — с тем же сетом и номером, у zh-cn — с тем же рисунком;
  * 8. similar — та же карта (имя, HP, редкость) из другого сета: ориентир.
  *
  * Найденное хранится в браузере сутки, «не нашлось» — тоже. В общий кэш клуба эти цены не идут.
@@ -52,17 +53,33 @@ export type FoundPrice = {
 export type PriceCard = ArtCard & {
   variant?: Variant;
   version?: string | null;
-  /** Товар TCGplayer, если он уже известен (карта найдена в его каталоге) */
+  /** Товар TCGplayer, если он уже известен (карта найдена в его каталоге или в списке карт) */
   productId?: number;
+  /** Группа товара: вместе с ней цена приходит сразу на весь сет, искать товар не нужно */
+  groupId?: number | null;
+  /** Каталог товара: 3 — английский, 85 — японский */
+  category?: 3 | 85;
 };
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Меняется, когда меняется порядок или источники: вчерашние «не нашлось» тогда не мешают */
-const VERSION = 1;
+const VERSION = 2;
 const CONDITIONS = ['Near Mint', 'Lightly Played', 'Moderately Played', 'Heavily Played', 'Damaged'];
 const PATTERN = /\((?:[^)]*pattern|[^)]*ball|[^)]*mirror|jumbo)[^)]*\)/i;
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Сколько раз источник не ответил. Поиск, во время которого это случилось, не запоминается как «не нашлось»:
+ * иначе минута без связи оставляла бы карту без цены на весь день.
+ */
+let failures = 0;
+const miss =
+  <T>(instead: T) =>
+  (): T => {
+    failures++;
+    return instead;
+  };
 
 /** Издание для магазинов и печатей; узоры и штампы — отдельные товары. */
 function editionOf(version: string | null | undefined): 'first' | 'unlimited' | null {
@@ -106,18 +123,53 @@ function bestCondition(sales: readonly SalesLine[], printing: string, fresh = fa
 const printingRu = (printing: string) =>
   printing.replace('1st Edition', '1-е издание').replace('Reverse Holofoil', 'реверс').replace('Holofoil', 'голо').replace('Normal', 'обычная');
 
+const quotesOf = async (groupId: number, productId: number, category: number) =>
+  (await groupQuotes(groupId, category).catch(miss<Record<number, PrintingQuote[]>>({})))[productId] ?? [];
+
+/** Узоры и штампы — отдельные товары: товар из списка карт им не подходит. */
+const isPlainVersion = (version: string | null | undefined) => !version || editionOf(version) !== null;
+
+/** Товар, известный из списка карт вместе с группой: искать его не нужно. */
+const listedOf = (card: PriceCard) =>
+  card.productId && card.groupId && isPlainVersion(card.version) ? { id: card.productId, groupId: card.groupId } : null;
+
+/**
+ * Рыночная цена карты, у которой товар TCGplayer известен из списка карт: цены всего сета приходят одним запросом,
+ * поэтому искать её можно сразу у всех карт. null — товара или рыночной цены нет, дальше ищет findPrice.
+ * offers — если продаж не было, самое дешёвое предложение: на странице сета карты по одной не ищутся.
+ */
+export async function groupPrice(card: PriceCard, { offers = false } = {}): Promise<FoundPrice | null> {
+  const product = listedOf(card);
+  if (!product) return null;
+  const quotes = await quotesOf(product.groupId, product.id, card.category ?? TCGPLAYER_JAPAN);
+  const quote = quotes.find((item) => item.printing === printingFor(names(quotes), card));
+  const found: FoundPrice | null = quote?.market
+    ? { usd: quote.market, kind: 'market', note: 'TCGplayer, рыночная цена', productId: product.id }
+    : offers
+      ? asking(quotes, card, product.id)
+      : null;
+  return found && forEdition(card, found);
+}
+
+/** Товар другого издания той же карты: у корейских и тайваньских — японский, у европейских — английский. */
+function forEdition(card: PriceCard, found: FoundPrice): FoundPrice {
+  if (card.lang === 'ja' || card.lang === 'en') return found;
+  const pair = card.category === 3 || catalogFor(card.lang).tcgdex === 'en' ? 'английской' : 'японской';
+  return { ...found, kind: 'pair', note: `цена ${pair} карты (${found.note})` };
+}
+
 /** Цена товара TCGplayer для этой версии карты: рынок, продажи; предложения — отдельно, после магазинов. */
 async function productPrice(
   product: { id: number; groupId?: number },
   card: PriceCard,
   category = TCGPLAYER_JAPAN,
 ): Promise<{ found: FoundPrice | null; quotes: PrintingQuote[]; sales: SalesLine[] }> {
-  const quotes = product.groupId ? ((await groupQuotes(product.groupId, category).catch(() => ({}) as Record<number, PrintingQuote[]>))[product.id] ?? []) : [];
+  const quotes = product.groupId ? await quotesOf(product.groupId, product.id, category) : [];
   const wantedQuote = quotes.find((quote) => quote.printing === printingFor(names(quotes), card));
   if (wantedQuote?.market) {
     return { found: { usd: wantedQuote.market, kind: 'market', note: 'TCGplayer, рыночная цена', productId: product.id }, quotes, sales: [] };
   }
-  const sales = await productSales(product.id).catch(() => []);
+  const sales = await productSales(product.id).catch(miss([]));
   const printing = printingFor([...new Set([...names(sales), ...names(quotes)])], card);
   const line = printing ? bestCondition(sales, printing, true) : null;
   return { found: line ? fromSales(line, product.id) : null, quotes, sales };
@@ -160,16 +212,21 @@ function otherEdition(quotes: readonly PrintingQuote[], sales: readonly SalesLin
 
 const JAPANESE = /[\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Han}]/u;
 
+async function japaneseProduct(card: PriceCard): Promise<TcgplayerProduct | null> {
+  const matches = await tcgplayerMatches(card).catch(miss([]));
+  if (!card.productId || !isPlainVersion(card.version)) return productForVersion(matches, card.version);
+  return matches.find((item) => item.id === card.productId) ?? (await tcgplayerDetails(card.productId).catch(miss(null)));
+}
+
 async function japanesePrice(card: PriceCard): Promise<FoundPrice | null> {
-  const matches = await tcgplayerMatches(card).catch(() => []);
-  const product = card.productId ? (matches.find((item) => item.id === card.productId) ?? (await tcgplayerDetails(card.productId).catch(() => null))) : productForVersion(matches, card.version);
+  const product = listedOf(card) ?? (await japaneseProduct(card));
   const market = product ? await productPrice(product, card) : null;
   if (market?.found) return market.found;
   const promo = card.set && TCGPLAYER_JA_PROMOS[card.set.toUpperCase()] ? card.set.toUpperCase() : null;
   const total = promo ?? card.total ?? null;
   if (total && JAPANESE.test(card.name)) {
-    const shop = await shopPrice({ name: card.name, number: card.number, total, edition: editionOf(card.version), mirror: card.variant === 'reverse' }).catch(() => null);
-if (shop) {
+    const shop = await shopPrice({ name: card.name, number: card.number, total, edition: editionOf(card.version), mirror: card.variant === 'reverse' }).catch(miss(null));
+    if (shop) {
       const price: FoundPrice = {
         usd: shop.usd,
         kind: 'shop',
@@ -182,26 +239,24 @@ if (shop) {
     }
   }
   if (!product || !market) return null;
-  const listed = 'lowestPrice' in product && typeof product.lowestPrice === 'number' ? product.lowestPrice : null;
-  return (
-    asking(market.quotes, card, product.id) ??
-    oldSales(market.sales, card, product.id) ??
-    otherEdition(market.quotes, market.sales, product.id) ??
-    (product.marketPrice ? { usd: round(product.marketPrice), kind: 'edition', note: 'TCGplayer, по всем версиям карты', productId: product.id } : null) ??
-    (listed ? { usd: round(listed), kind: 'asking', note: 'TCGplayer, самое дешёвое предложение', productId: product.id } : null)
-  );
+  const found =
+    asking(market.quotes, card, product.id) ?? oldSales(market.sales, card, product.id) ?? otherEdition(market.quotes, market.sales, product.id);
+  if (found || !('name' in product)) return found;
+  const { marketPrice, lowestPrice } = product;
+  if (marketPrice) return { usd: round(marketPrice), kind: 'edition', note: 'TCGplayer, по всем версиям карты', productId: product.id };
+  return lowestPrice ? { usd: round(lowestPrice), kind: 'asking', note: 'TCGplayer, самое дешёвое предложение', productId: product.id } : null;
 }
 
 /** Товар английской карты: ID из TCGdex, иначе по имени и номеру в английском каталоге TCGplayer. */
 export async function englishProduct(card: PriceCard): Promise<TcgplayerProduct | null> {
-  const detail = card.cardId ? await catalog.card(card.cardId, 'en').catch(() => null) : null;
+  const detail = card.cardId ? await catalog.card(card.cardId, 'en').catch(miss(null)) : null;
   const own = detail ? detailedVariant(detail, { variant: card.variant ?? 'normal', version: card.version ?? null }) : null;
   const known = own?.thirdParty?.tcgplayer ?? detail?.variants_detailed?.find((item) => item.thirdParty?.tcgplayer)?.thirdParty?.tcgplayer;
-  let product: TcgplayerProduct | null = known ? await tcgplayerDetails(known).catch(() => null) : null;
+  let product: TcgplayerProduct | null = known ? await tcgplayerDetails(known).catch(miss(null)) : null;
   if (!product) {
     const name = card.englishName ?? card.name;
     const number = normalizeNumber(card.number);
-    const found = (await tcgplayerSearchAll(name, 'pokemon').catch(() => [])).filter(
+    const found = (await tcgplayerSearchAll(name, 'pokemon').catch(miss([]))).filter(
       (item) =>
         item.number !== null &&
         normalizeNumber(item.number) === number &&
@@ -213,12 +268,16 @@ export async function englishProduct(card: PriceCard): Promise<TcgplayerProduct 
   return product;
 }
 
+/** Всё, что о цене товара знает TCGplayer: рынок, продажи, предложения, другие версии. */
+async function tcgplayerPrice(product: { id: number; groupId?: number }, card: PriceCard, category: 3 | 85): Promise<FoundPrice | null> {
+  const { found, quotes, sales } = await productPrice(product, card, category);
+  return found ?? asking(quotes, card, product.id) ?? oldSales(sales, card, product.id) ?? otherEdition(quotes, sales, product.id);
+}
+
 /** Английская карта (и европейские издания). */
 async function englishPrice(card: PriceCard): Promise<FoundPrice | null> {
-  const product = await englishProduct(card);
-  if (!product) return null;
-  const { found, quotes, sales } = await productPrice(product, card, 3);
-  return found ?? asking(quotes, card, product.id) ?? oldSales(sales, card, product.id) ?? otherEdition(quotes, sales, product.id);
+  const product = listedOf(card) ?? (await englishProduct(card));
+  return product && tcgplayerPrice(product, card, 3);
 }
 
 /** Редкости китайских карт → названия редкостей TCGplayer у японских. */
@@ -251,7 +310,7 @@ async function similarPrice(card: PriceCard, hp: number | null, rarity: string |
     species
       ? nameHasSpecies(item.name, species.replace(/\s+(?:ex|V|VMAX|VSTAR|GX|EX)$/, '')) && mechanicOf(productBaseName(item.name)) === mechanic
       : namesMatch(productBaseName(item.name), query) >= 0.9;
-  const named = (await tcgplayerSearchAll(query).catch(() => [])).filter((item) => fits(item) && !PATTERN.test(item.name) && (item.marketPrice ?? 0) > 0);
+  const named = (await tcgplayerSearchAll(query).catch(miss([]))).filter((item) => fits(item) && !PATTERN.test(item.name) && (item.marketPrice ?? 0) > 0);
   const sameHp = named.filter((item) => hp === null || item.hp === null || item.hp === hp);
   const all = sameHp.length > 0 ? sameHp : named;
   const wanted = rarity ? RARITY[rarity.toUpperCase().replace(/[^A-Z]/g, '')] : undefined;
@@ -313,7 +372,7 @@ async function search(card: PriceCard): Promise<FoundPrice | null> {
     case 'ja': {
       const found = await japanesePrice(card);
       if (found) return found;
-      const detail = card.cardId && card.catalog ? await catalog.card(card.cardId, 'ja').catch(() => null) : null;
+      const detail = card.cardId && card.catalog ? await catalog.card(card.cardId, 'ja').catch(miss(null)) : null;
       return similarPrice(card, detail?.hp ?? null, null, detail?.dexId?.[0] ?? null);
     }
     case 'ko':
@@ -321,18 +380,22 @@ async function search(card: PriceCard): Promise<FoundPrice | null> {
     case 'id':
     case 'th': {
       // Код сета и номер у этих изданий японские: цена японской карты — ориентир
-      const englishName = card.englishName ?? (card.set ? await englishNameOf(card.set, card.number).catch(() => null) : null);
+      const englishName = card.englishName ?? (card.set ? await englishNameOf(card.set, card.number).catch(miss(null)) : null);
       const pair = await japanesePrice({ ...card, englishName });
-      if (pair) return { ...pair, kind: 'pair', note: `цена японской карты (${pair.note})` };
-      const detail = card.cardId && card.catalog ? await catalog.card(card.cardId, card.catalog).catch(() => null) : null;
+      if (pair) return forEdition(card, pair);
+      const detail = card.cardId && card.catalog ? await catalog.card(card.cardId, card.catalog).catch(miss(null)) : null;
       return (
         (await similarPrice({ ...card, englishName }, detail?.hp ?? null, null, detail?.dexId?.[0] ?? null)) ??
         similarPrice({ ...card, englishName: englishName ?? (await englishByPrints(card)) }, detail?.hp ?? null, null)
       );
     }
     case 'zh-cn': {
-      const detail = card.cardId ? await catalog.card(card.cardId, 'zh-cn').catch(() => null) : null;
-      const englishName = card.englishName ?? (card.cardId ? await cnCatalog.englishName(card.cardId).catch(() => null) : null);
+      // Японская печать с тем же рисунком. В магазинах её не ищем: китайского имени и номера там нет
+      const product = listedOf(card);
+      const pair = product && (await tcgplayerPrice(product, card, TCGPLAYER_JAPAN));
+      if (pair) return forEdition(card, pair);
+      const detail = card.cardId ? await catalog.card(card.cardId, 'zh-cn').catch(miss(null)) : null;
+      const englishName = card.englishName ?? (card.cardId ? await cnCatalog.englishName(card.cardId).catch(miss(null)) : null);
       const rarity = detail?.rarity ?? null;
       return (
         (await similarPrice({ ...card, englishName }, detail?.hp ?? null, rarity, detail?.dexId?.[0] ?? null)) ??
@@ -341,8 +404,7 @@ async function search(card: PriceCard): Promise<FoundPrice | null> {
     }
     default: {
       const found = await englishPrice(card);
-      if (!found || card.lang === 'en') return found;
-      return { ...found, kind: 'pair', note: `цена английской карты (${found.note})` };
+      return found && forEdition(card, found);
     }
   }
 }
@@ -350,6 +412,7 @@ async function search(card: PriceCard): Promise<FoundPrice | null> {
 /** Карта альбома для поиска цены. Похожая карта (язык не узнан) ищется как английская. */
 export function priceCardOfView(
   view: Parameters<typeof viewArt>[0] & Pick<CardView, 'variant' | 'version'>,
+  product: Pick<PriceCard, 'productId' | 'groupId' | 'category'> | null = null,
 ): PriceCard {
   const art = viewArt({ ...view, approximate: false });
   return {
@@ -357,6 +420,7 @@ export function priceCardOfView(
     ...(view.approximate ? { lang: 'en' as const } : {}),
     ...(view.variant ? { variant: view.variant } : {}),
     ...(view.version ? { version: view.version } : {}),
+    ...product,
   };
 }
 
@@ -421,8 +485,9 @@ export function findPrice(card: PriceCard, today = new Date().toISOString().slic
   const task = (async () => {
     const stored = await cacheGet<{ price: FoundPrice | null }>(key, DAY);
     if (stored) return stored.price;
+    const before = failures;
     const price = await slot(() => search(card));
-    void cachePut(key, { price });
+    if (price || failures === before) void cachePut(key, { price });
     return price;
   })().finally(() => running.delete(key));
   running.set(key, task);

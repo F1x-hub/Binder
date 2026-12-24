@@ -1,4 +1,6 @@
 import { asiaRegionOf, findAsiaCard } from '@/lib/asia-tw';
+import { hasNumber } from '@/lib/card-number';
+import type { CardView } from '@/lib/card-view';
 import { cacheGet, cachePut, cached } from '@/lib/kv-cache';
 import type { CardLanguage, TcgdexLanguage } from '@/lib/languages';
 import { findJapaneseCard, limitlessImage, type LimitlessRef } from '@/lib/limitless';
@@ -7,7 +9,6 @@ import { findShopCover } from '@/lib/jp-shops';
 import { beforeOfficial, findOfficialCard } from '@/lib/pokemon-card-jp';
 import { TCGDEX_JA_TO_TCGPLAYER, TCGPLAYER_JA_PROMOS, firstWithImage, tcgplayerImage, type TcgplayerProduct } from '@/lib/tcgplayer';
 import { tcgplayerMatches } from '@/lib/tcgplayer-match';
-import type { CardView } from '@/lib/useCardViews';
 
 /**
  * Обложка карты, у которой нет скана там, откуда она пришла (TCGdex, Limitless по коду и номеру),
@@ -306,14 +307,15 @@ export const cardArt = createArtFinder(ART_SOURCES, { get: cacheGet, put: cacheP
 
 // ---- Что известно о карте в разных местах приложения ----
 
-/** Карта альбома (своего или друга). Похожие (язык не определён) не ищутся: их скан — из английской базы. */
+/** Карта альбома (своего или друга) или сета. Похожие (язык не определён) не ищутся: их скан — из английской базы. */
 export function viewArt(
   view: Pick<
     CardView,
-    'lang' | 'catalog' | 'cardId' | 'setId' | 'localId' | 'name' | 'englishName' | 'printed' | 'printedTotal' | 'setName' | 'approximate' | 'limitless'
+    | 'lang' | 'catalog' | 'cardId' | 'setId' | 'localId' | 'name' | 'englishName' | 'printed' | 'printedTotal' | 'total' | 'setName'
+    | 'approximate' | 'limitless'
   >,
 ): ArtCard | null {
-  if (view.approximate || !view.localId) return null;
+  if (view.approximate || !hasNumber(view.localId)) return null;
   if (view.printed) {
     return {
       lang: view.lang,
@@ -333,47 +335,41 @@ export function viewArt(
     set: view.setId,
     abbreviation: view.limitless?.region === 'en' ? view.limitless.set : null,
     number: view.localId,
-    total: view.printedTotal ? String(view.printedTotal) : null,
+    total: view.total ?? (view.printedTotal ? String(view.printedTotal) : null),
     name: view.name,
     englishName: view.englishName,
     setName: view.setName,
   };
 }
 
+/** Обложка карты для CardImage: известные адреса, что искать в сети и своё фото. */
+export function viewCover(view: CardView) {
+  return {
+    image: view.image,
+    pictures: view.pictures,
+    // Есть ли у японской карты скан в Limitless, список знает: адрес уже среди pictures или его нет
+    limitless: view.listed && view.limitless?.region === 'jp' ? null : view.limitless,
+    art: viewArt(view),
+    thumb: view.thumb,
+  };
+}
+
 /** Вариант в сканере. У карт с сайта Pokémon Asia скан и так есть. */
 export function candidateArt(
-  candidate: Pick<Candidate, 'cardId' | 'lang' | 'setId' | 'setCode' | 'localId' | 'name' | 'englishName' | 'printedTotal' | 'setName' | 'approximate' | 'source'>,
+  candidate: Pick<Candidate, 'cardId' | 'lang' | 'setId' | 'setCode' | 'localId' | 'name' | 'englishName' | 'printedTotal' | 'total' | 'setName' | 'approximate' | 'source'>,
 ): ArtCard | null {
   if (candidate.approximate || !candidate.localId) return null;
   return {
     lang: candidate.lang,
     catalog: candidate.source === 'tcgdex' ? candidate.lang : null,
     cardId: candidate.source === 'tcgdex' ? candidate.cardId : null,
-    set: candidate.setId,
+    // У карт TCGplayer и списка setId — колода или товар, а напечатан setCode, если он вообще есть
+    set: candidate.source === 'tcgplayer' || candidate.source === 'list' ? candidate.setCode : candidate.setId,
     abbreviation: candidate.lang === 'en' ? candidate.setCode : null,
     number: candidate.localId,
-    total: candidate.printedTotal ? String(candidate.printedTotal) : null,
+    total: candidate.total ?? (candidate.printedTotal ? String(candidate.printedTotal) : null),
     name: candidate.name,
     englishName: candidate.englishName ?? null,
     setName: candidate.setName,
-  };
-}
-
-/** Карта из списка сета каталога (недостающая карта в развороте биндера). */
-export function checklistArt(
-  lang: TcgdexLanguage,
-  set: { id: string; name?: string; abbreviation?: string | null },
-  card: { id?: string; localId: string; name: string },
-): ArtCard | null {
-  if (!card.localId) return null;
-  return {
-    lang,
-    catalog: lang,
-    cardId: card.id ?? null,
-    set: set.id,
-    abbreviation: set.abbreviation ?? null,
-    number: card.localId,
-    name: card.name,
-    setName: set.name ?? null,
   };
 }

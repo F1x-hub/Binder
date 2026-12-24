@@ -2,9 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { Link, useLocation, useParams } from 'wouter';
 import { usePageTitle } from '@/app/usePageTitle';
 import { useAuth } from '@/lib/auth-state';
-import { viewArt } from '@/lib/card-art';
 import { useOwned } from '@/lib/collection-state';
-import { binderDb } from '@/lib/db';
 import {
   DECK_SIZE,
   addBlocker,
@@ -16,14 +14,16 @@ import {
   type DeckLine,
   type DeckReport,
 } from '@/lib/deck-rules';
-import { DECK_LIMITS, cleanDeckName, renameDeck, setDeckCards, withCount, type Deck } from '@/lib/decks';
+import { DECK_LIMITS, cleanDeckName, withCount, type Deck } from '@/lib/decks';
 import { LANGUAGE_LABELS } from '@/lib/languages';
 import { displayNames } from '@/lib/names';
+import { changeDeck, nameDeck } from '@/lib/own-writes';
 import { useCardViews, type CardView } from '@/lib/useCardViews';
 import { deckLines, ruleName, useDeckInfo } from '@/lib/useDeckInfo';
 import { useDecks } from '@/lib/useDecks';
 import { Button } from '@/ui/Button';
-import { CardImage } from '@/ui/CardImage';
+import { CardCover } from '@/ui/CardCover';
+import { Chunks } from '@/ui/Chunks';
 import { cx } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { BackIcon, CheckIcon, CloseIcon, MinusIcon, PencilIcon, PlusIcon, SearchIcon } from '@/ui/Icons';
@@ -56,7 +56,8 @@ export function DeckBuilder() {
       </EmptyState>
     );
   }
-  if (deck === null) {
+  // В копии с прошлого раза только что созданной колоды ещё нет: решает свежий список
+  if (deck === null && decksState.status === 'ready' && decksState.live) {
     return (
       <EmptyState variant="page" art="decks" title="Такой колоды нет" action={backLink}>
         Возможно, её только что удалили.
@@ -106,6 +107,9 @@ function BuilderSkeleton() {
   );
 }
 
+/** Правка состава: считается от того, что в колоде сейчас. */
+type DeckChange = Parameters<typeof changeDeck>[2];
+
 type Filter = 'all' | DeckCategory;
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
@@ -136,9 +140,9 @@ function Builder({ uid, deck, views }: { uid: string; deck: Deck; views: CardVie
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const save = (cards: Record<string, number>) => {
+  const save = (change: DeckChange) => {
     setError(null);
-    setDeckCards(binderDb(), uid, deck.id, cards).catch(() => setError('Колода не сохранилась. Проверь интернет и попробуй ещё раз.'));
+    changeDeck(uid, deck.id, change).catch(() => setError('Колода не сохранилась. Проверь интернет и попробуй ещё раз.'));
   };
 
   const infoOf = (view: CardView): DeckCardInfo => info.get(view.docId) ?? unknownInfo(ruleName(view));
@@ -150,12 +154,11 @@ function Builder({ uid, deck, views }: { uid: string; deck: Deck; views: CardVie
       return;
     }
     // Больше 60 разных карт (DECK_LIMITS.entries) не набрать: в колоде не больше 60 карт
-    save(withCount(deck.cards, view.docId, (deck.cards[view.docId] ?? 0) + 1));
+    save((cards) => withCount(cards, view.docId, (cards[view.docId] ?? 0) + 1));
   };
 
   const remove = (docId: string) => {
-    const count = deck.cards[docId] ?? 0;
-    if (count > 0) save(withCount(deck.cards, docId, count - 1));
+    if (deck.cards[docId]) save((cards) => withCount(cards, docId, (cards[docId] ?? 0) - 1));
   };
 
   const needle = query.trim().toLowerCase();
@@ -232,17 +235,19 @@ function Builder({ uid, deck, views }: { uid: string; deck: Deck; views: CardVie
             <p className={styles.muted}>{needle ? 'Ничего не нашлось.' : 'В этой категории карт нет.'}</p>
           ) : (
             <div className={styles.grid}>
-              {pool.map((view) => (
-                <PoolCard
-                  key={view.docId}
-                  view={view}
-                  inDeck={deck.cards[view.docId] ?? 0}
-                  blocker={addBlocker(lines, view.docId, infoOf(view), view.count)}
-                  unknown={!loading && infoOf(view).category === null}
-                  onAdd={() => add(view)}
-                  onRemove={() => remove(view.docId)}
-                />
-              ))}
+              <Chunks items={pool} blank={{ as: 'div', caption: 97 }}>
+                {(view) => (
+                  <PoolCard
+                    key={view.docId}
+                    view={view}
+                    inDeck={deck.cards[view.docId] ?? 0}
+                    blocker={addBlocker(lines, view.docId, infoOf(view), view.count)}
+                    unknown={!loading && infoOf(view).category === null}
+                    onAdd={() => add(view)}
+                    onRemove={() => remove(view.docId)}
+                  />
+                )}
+              </Chunks>
             </div>
           )}
         </section>
@@ -280,21 +285,13 @@ function PoolCard({
   onRemove: () => void;
 }) {
   const names = displayNames(view.name, view.englishName);
-  const number = view.printedTotal ? `${view.localId}/${view.printedTotal}` : view.localId;
   const have = [`есть ${view.count}`, view.lang !== 'en' ? LANGUAGE_LABELS[view.lang].short : null, unknown ? 'нет данных' : null]
     .filter(Boolean)
     .join(' · ');
   return (
     <div className={styles.poolCard}>
       <div className={styles.poolImage}>
-        <CardImage
-          image={view.image}
-          limitless={view.limitless}
-          art={viewArt(view)}
-          thumb={view.thumb}
-          name={names.primary}
-          number={number}
-        />
+        <CardCover view={view} />
         {inDeck > 0 && <span className={styles.badge}>в колоде {inDeck}</span>}
       </div>
       <div className={styles.cardText}>
@@ -360,7 +357,7 @@ function DeckPanel({
   notice: string | null;
   /** В окне «Состав» на узком экране, а не липкой панелью справа */
   sheet?: boolean;
-  onFix: (cards: Record<string, number>) => void;
+  onFix: (change: DeckChange) => void;
 }) {
   const [, navigate] = useLocation();
   const titleId = useId();
@@ -432,7 +429,7 @@ function DeckPanel({
                     type="button"
                     className={styles.iconButton}
                     aria-label={`Оставить в колоде столько ${label(line)}, сколько есть в альбоме`}
-                    onClick={() => onFix(withCount(deck.cards, line.docId, line.owned))}
+                    onClick={() => onFix((cards) => withCount(cards, line.docId, line.owned))}
                   >
                     Убрать
                   </button>
@@ -547,7 +544,7 @@ function DeckName({ uid, deck, titleId }: { uid: string; deck: Deck; titleId: st
     }
     setBusy(true);
     try {
-      await renameDeck(binderDb(), uid, deck.id, name);
+      await nameDeck(uid, deck.id, name);
       setEditing(false);
     } catch {
       setFailed(true);

@@ -5,9 +5,12 @@
  * не годится: его лимит 10 МБ (урок прошлого расширения).
  */
 const DB_NAME = 'binder-cache';
-const VERSION = 2;
+const VERSION = 3;
 const STORES = ['kv', 'thumbs'] as const;
 export type StoreName = (typeof STORES)[number];
+
+/** Записи «kv» по времени сохранения: уборка находит старые, не читая самих данных. */
+const BY_AGE = 'savedAt';
 
 type Entry<T> = { value: T; savedAt: number };
 
@@ -21,6 +24,8 @@ function openDb(): Promise<IDBDatabase> {
       for (const name of STORES) {
         if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
       }
+      const kv = request.transaction!.objectStore('kv');
+      if (!kv.indexNames.contains(BY_AGE)) kv.createIndex(BY_AGE, 'savedAt');
     };
     request.onsuccess = () => {
       const db = request.result;
@@ -54,9 +59,16 @@ function committed(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/** С такого числа ключей сначала спрашивается, какие из них вообще есть: обложек десятки, а карт сотни. */
+const MANY_KEYS = 20;
+
 async function readEntries<T>(store: StoreName, keys: string[]): Promise<Array<Entry<T> | undefined>> {
   const db = await openDb();
   const objects = db.transaction(store).objectStore(store);
+  if (keys.length > MANY_KEYS) {
+    const present = new Set(await done(objects.getAllKeys()));
+    return Promise.all(keys.map((key) => (present.has(key) ? done(objects.get(key) as IDBRequest<Entry<T> | undefined>) : undefined)));
+  }
   return Promise.all(keys.map((key) => done(objects.get(key) as IDBRequest<Entry<T> | undefined>)));
 }
 
@@ -105,6 +117,18 @@ export async function storeDelete(store: StoreName, key: string): Promise<void> 
   const db = await openDb();
   const tx = db.transaction(store, 'readwrite');
   tx.objectStore(store).delete(key);
+  await committed(tx);
+}
+
+/** Самый долгий срок годности — 30 дней; что не обновлялось вдвое дольше, уже никто не спросит. */
+const FORGET_AFTER = 60 * 24 * 60 * 60 * 1000;
+
+/** Уборка: без неё ответы сайтов и обложки копились бы годами. Хранилища без срока («thumbs») не трогает. */
+export async function sweepCache(now = Date.now()): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction('kv', 'readwrite');
+  const kv = tx.objectStore('kv');
+  for (const key of await done(kv.index(BY_AGE).getAllKeys(IDBKeyRange.upperBound(now - FORGET_AFTER)))) kv.delete(key);
   await committed(tx);
 }
 

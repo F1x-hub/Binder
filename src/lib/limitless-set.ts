@@ -1,21 +1,16 @@
-import { cacheGet, cachePut } from '@/lib/kv-cache';
-import type { ChecklistCard } from '@/lib/library-filters';
-import { normalizeNumber } from '@/lib/matching';
+import { SCAN_LIMITLESS, type AtlasCardInput } from '@/lib/atlas/format';
+import { emptyCard, kindName, pad, spelled } from '@/lib/atlas/input';
+import { ENERGY_LETTERS } from '@/lib/limitless';
+import { nameSimilarity, normalizeNumber } from '@/lib/matching';
 import { CatalogError } from '@/lib/tcgdex';
 
 /**
- * Список карт японского сета, которого нет в TCGdex (стартовые наборы вроде MBG), из Limitless TCG.
- * Страница сета в виде таблицы (`/cards/jp/MBG?display=list&show=all`) отдаёт все номера
- * и японские имена одним запросом, с `&translate=en` — английские имена. Итого два запроса
- * на сет, кэш на 30 дней. Это HTML без CORS, как у поиска Limitless: нужен доступ к limitlesstcg.com
- * (host_permissions в wxt.config.ts). Адрес их страницы может поменяться без предупреждения —
- * тогда списка нет и разворот такого сета остаётся как раньше, карты подряд.
+ * Японские сеты Limitless TCG целиком: список сетов (код, дата, сколько карт) и таблица карт сета — номера, имена
+ * по-японски и по-английски, вид и редкость. По ним собирается список карт расширения (scripts/atlas) и узнаётся, что
+ * вышло после сборки (src/lib/atlas/refresh.ts). Это HTML без CORS, как у поиска Limitless: нужен доступ к
+ * limitlesstcg.com (host_permissions в wxt.config.ts). Адрес их страниц может поменяться без предупреждения.
  */
-const SITE = 'https://limitlesstcg.com';
-const DAY = 24 * 60 * 60 * 1000;
-
-/** Карта сета в Limitless: код сета в их регистре («SV2a», «MBG»), номер, имя по-японски и по-английски. */
-export type LimitlessSetCard = { set: string; number: string; name: string; englishName: string | null };
+const SITE = 'https://limitlesstcg.com/cards/jp';
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
@@ -29,54 +24,86 @@ function decodeEntities(text: string): string {
   });
 }
 
+const clean = (html: string): string => decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const rowsOf = (html: string): string[] => html.split(/<tr[\s>]/i).slice(1);
+
+/** Сет из общего списка. count — сколько в нём карт; null — Limitless ещё не сосчитал (сет только что вышел). */
+export type LimitlessSetRow = { code: string; english: string; date: string | null; count: number | null };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function parseSetRows(html: string): LimitlessSetRow[] {
+  return rowsOf(html).flatMap((row): LimitlessSetRow[] => {
+    const code = /href="\/cards\/jp\/([A-Za-z0-9-]+)"/.exec(row)?.[1];
+    const name = /<img[^>]*>\s*([^<]+?)\s*<span class="code[^"]*">/.exec(row)?.[1];
+    if (!code || !name) return [];
+    const date = /(\d{1,2}) ([A-Z][a-z]{2}) (\d{2})\b/.exec(clean(row));
+    const count = /<td class="md-only"><a [^>]*>\s*(\d+)/.exec(row)?.[1];
+    return [{
+      code,
+      english: clean(name),
+      date: date ? `20${date[3]}-${String(MONTHS.indexOf(date[2]!) + 1).padStart(2, '0')}-${date[1]!.padStart(2, '0')}` : null,
+      count: count ? Number(count) : null,
+    }];
+  });
+}
+
+/** Строка таблицы сета: код в регистре Limitless («SV2a», «MBG»), номер, имя, тип, стадия или вид («Stage 2», «Supporter») и редкость. */
+export type LimitlessRow = { set: string; number: string; name: string; type: string | null; stage: string | null; rarity: string | null };
+export type LimitlessSetCard = LimitlessRow & { englishName: string | null };
+
+const SYMBOLS: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal', Y: 'Fairy', N: 'Dragon', C: 'Colorless' };
+/** Знаков типа у карты бывает и два: «M» и «F» у «MハガネールEX». */
+const SYMBOL = /<span class="ptcg-symbol">([A-Z]*)<\/span>/g;
+
 /**
- * Строки таблицы сета: в строке карты несколько ссылок на `/cards/jp/{SET}/{N}`, у первой текст —
- * номер, у следующей — имя. Строки других сетов (на странице их нет, но мало ли) отбрасываются.
+ * Карты из таблицы сета: в строке несколько ссылок на `/cards/jp/{SET}/{N}`, у первой текст — номер,
+ * у следующей — имя. Строки других сетов (на странице их нет, но мало ли) отбрасываются.
  */
-export function parseSetList(html: string, setCode: string): Array<{ set: string; number: string; name: string }> {
+export function parseSetList(html: string, setCode: string): LimitlessRow[] {
   const wanted = setCode.toUpperCase();
-  const cards = new Map<string, { set: string; number: string; name: string }>();
-  for (const row of html.split(/<tr[\s>]/i).slice(1)) {
+  const cards = new Map<string, LimitlessRow>();
+  for (const row of rowsOf(html)) {
     let set: string | null = null;
     let number: string | null = null;
     let name: string | null = null;
     for (const match of row.matchAll(/<a href="\/cards\/jp\/([A-Za-z0-9-]{1,12})\/([A-Za-z0-9]{1,8})(?:\?[^"]*)?"\s*>([^<]*)<\/a>/g)) {
       const [, linkSet, linkNumber, rawText] = match;
       if (linkSet!.toUpperCase() !== wanted) continue;
-      const text = decodeEntities(rawText!).replace(/\s+/g, ' ').trim();
+      const text = clean(rawText!);
       set ??= linkSet!;
       number ??= linkNumber!;
       if (text && text !== linkNumber && !name) name = text;
     }
     if (!set || !number || !name || cards.has(number)) continue;
-    cards.set(number, { set, number, name });
+    const [kind = '', rarity = ''] = [...row.matchAll(/<td class="md-only">([\s\S]*?)<\/td>/g)].map((match) => match[1]!);
+    cards.set(number, { set, number, name, type: SYMBOLS[[...kind.matchAll(SYMBOL)][0]?.[1]?.[0] ?? ''] ?? null, stage: clean(kind.replaceAll(SYMBOL, '')) || null, rarity: clean(rarity.replaceAll(SYMBOL, '')) || null });
   }
   return [...cards.values()];
 }
 
-async function fetchList(code: string, translate: boolean): Promise<string> {
-  const url = `${SITE}/cards/jp/${encodeURIComponent(code)}?display=list&show=all${translate ? '&translate=en' : ''}`;
-  let response: Response;
-  try {
-    response = await fetch(url);
-  } catch {
-    throw new CatalogError('unavailable');
-  }
-  if (response.status === 404) return '';
-  if (!response.ok) throw new CatalogError('unavailable');
-  return response.text();
+/** «M» эпохи XY у Limitless только в стадии: «ゲンガーEX», Mega Evolution. */
+function withMega(card: LimitlessSetCard): LimitlessSetCard {
+  if (card.stage !== 'Mega Evolution') return card;
+  const { name, englishName } = card;
+  if (!/EX$/.test(name)) return { ...card, stage: 'MEGA' };
+  return {
+    ...card,
+    stage: 'MEGA',
+    name: /^(?:M|メガ)/.test(name) ? name : `M${name}`,
+    englishName: englishName && !/^M(?:ega)? /.test(englishName) ? `M ${englishName}` : englishName,
+  };
 }
 
-/** Японские и английские имена в один список: английское — из перевода с тем же номером. */
-export function mergeSetLists(
-  original: ReturnType<typeof parseSetList>,
-  translated: ReturnType<typeof parseSetList>,
-): LimitlessSetCard[] {
+const ENERGY_CODES = new Map(Object.entries(ENERGY_LETTERS).map(([code, letter]) => [letter, code]));
+
+/** Японские и английские имена в один список: английское — из перевода с тем же номером. Энергии — под кодом, как на карте. */
+export function mergeSetLists(original: readonly LimitlessRow[], translated: readonly LimitlessRow[]): LimitlessSetCard[] {
   const english = new Map(translated.map((card) => [card.number, card.name]));
   return original
     .map((card) => {
       const name = english.get(card.number) ?? null;
-      return { ...card, englishName: name && name !== card.name ? name : null };
+      return withMega({ ...card, number: ENERGY_CODES.get(card.number.toUpperCase()) ?? card.number, englishName: name && name !== card.name ? spelled(name) : null });
     })
     .sort((a, b) => compareNumbers(a.number, b.number));
 }
@@ -88,53 +115,58 @@ function compareNumbers(a: string, b: string): number {
   return a.localeCompare(b, 'en', { numeric: true });
 }
 
-/**
- * Все карты японского сета из Limitless. Найденный список хранится 30 дней, отсутствие сета —
- * сутки (новые сеты появляются в Limitless через несколько дней). null — сета нет или Limitless
- * не ответил: тогда разворот раскладывает карты подряд.
- */
-export async function limitlessSetCards(setCode: string): Promise<LimitlessSetCard[] | null> {
-  const code = setCode.trim();
-  if (!/^[A-Za-z0-9-]{1,12}$/.test(code) || code === 'NOSET') return null;
-  const key = `limitless:set:${code.toUpperCase()}`;
-  const known = await cacheGet<LimitlessSetCard[]>(key, 30 * DAY);
-  if (known) return known;
-  if (await cacheGet<boolean>(`${key}:missing`, DAY)) return null;
-  const original = parseSetList(await fetchList(code, false), code);
-  if (original.length === 0) {
-    void cachePut(`${key}:missing`, true);
-    return null;
+/** Стадия из таблицы («Stage 1», «Supporter», «Basic Energy») в вид карты. */
+export function limitlessKind({ type, stage }: Pick<LimitlessRow, 'type' | 'stage'>): Pick<AtlasCardInput, 'category' | 'kind'> {
+  const text = stage ?? '';
+  if (type) return { category: 'Pokemon', kind: kindName('Pokemon', text) };
+  if (/energy/i.test(text)) return { category: 'Energy', kind: /special/i.test(text) ? 'Special' : 'Normal' };
+  if (/supporter|item|tool|stadium/i.test(text)) return { category: 'Trainer', kind: /supporter/i.test(text) ? 'Supporter' : /tool/i.test(text) ? 'Tool' : /stadium/i.test(text) ? 'Stadium' : 'Item' };
+  return { category: null, kind: null };
+}
+
+/** Имя TCGdex бывает машинным и у новых сетов: Limitless пишет, как на карте, но без уточнения в скобках («博士の研究»). */
+export const printedName = (known: string, limitless: string): string => (known.startsWith(limitless) || nameSimilarity(known, limitless) >= 0.5 ? known : limitless);
+
+/** Карта, которой нет в TCGdex, для списка карт расширения; code — код её сета в Limitless. */
+export function limitlessInput(card: LimitlessSetCard, code: string): AtlasCardInput {
+  return emptyCard({
+    id: `lt:${code}-${normalizeNumber(card.number)}`, source: 'limitless', number: pad(card.number), name: card.name, english: card.englishName,
+    types: card.type ? [card.type] : [], ...limitlessKind(card), rarity: card.rarity, scans: SCAN_LIMITLESS,
+  });
+}
+
+async function page(path: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${SITE}${path}`);
+  } catch {
+    throw new CatalogError('unavailable');
   }
+  if (response.status === 404) return '';
+  if (!response.ok) throw new CatalogError('unavailable');
+  return response.text();
+}
+
+/** Все японские сеты Limitless, один запрос. Пустой список — страница другой формы, это ошибка. */
+export async function limitlessSets(): Promise<LimitlessSetRow[]> {
+  const sets = parseSetRows(await page(''));
+  if (sets.length === 0) throw new CatalogError('unavailable');
+  return sets;
+}
+
+/** Японское имя сета с его страницы. */
+export function setNameOf(html: string): string | null {
+  return clean(/<span class="card-set" data-tooltip="([^"]*)"/.exec(html)?.[1] ?? '') || null;
+}
+
+/** Сет целиком, два запроса; null — такого сета нет. */
+export async function limitlessSet(code: string): Promise<{ name: string; cards: LimitlessSetCard[] } | null> {
+  if (!/^[A-Za-z0-9-]{1,12}$/.test(code)) return null;
+  const list = `/${code}?display=list&show=all`;
+  const html = await page(list);
+  const original = parseSetList(html, code);
+  if (original.length === 0) return null;
   // Без перевода список всё равно годится: имена будут японскими
-  const translated = await fetchList(code, true)
-    .then((html) => parseSetList(html, code))
-    .catch(() => []);
-  const cards = mergeSetLists(original, translated);
-  void cachePut(key, cards);
-  return cards;
-}
-
-/** Сет вне TCGdex из ключа группы альбома: «x:ja:MBG» → «MBG». Список есть только у японских сетов. */
-export function outOfBaseSet(key: string | null): string | null {
-  const match = key?.match(/^x:ja:([A-Za-z0-9-]{1,20})$/);
-  return match && match[1] !== 'NOSET' ? match[1]! : null;
-}
-
-/**
- * Список сета для разворота: ID пункта — номер без ведущих нулей (по нему карта альбома,
- * добавленная как есть, находит свой карман), имя — английское, если оно известно,
- * скан — с CDN Limitless по коду сета в их регистре.
- */
-export function limitlessChecklist(cards: readonly LimitlessSetCard[]): ChecklistCard[] {
-  return cards.map((card) => ({
-    id: normalizeNumber(card.number),
-    localId: card.number,
-    name: card.englishName ?? card.name,
-    limitless: { region: 'jp', set: card.set, number: card.number },
-  }));
-}
-
-/** Ключ карты альбома вне базы в таком списке: напечатанный номер без ведущих нулей. */
-export function printedNumberId(card: { localId: string }): string | null {
-  return card.localId ? normalizeNumber(card.localId) || null : null;
+  const translated = await page(`${list}&translate=en`).catch(() => '');
+  return { name: setNameOf(html) ?? code, cards: mergeSetLists(original, parseSetList(translated, code)) };
 }

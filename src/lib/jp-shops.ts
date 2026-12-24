@@ -111,20 +111,30 @@ async function page(url: string): Promise<string> {
   return response.text();
 }
 
-/** Поиск SNKRDUNK по японскому имени: позиции с номером и картинкой, кэш на 30 дней (старые карты не меняются). */
-export function searchSnkrdunk(name: string): Promise<ShopItem[]> {
-  return cached(`shop:snkrdunk:${name}`, 30 * DAY, async () => parseSnkrdunk(await page(`${SNKRDUNK}/search?keywords=${encodeURIComponent(name)}`)));
+/** Поиск SNKRDUNK: позиции с номером и картинкой, кэш на 30 дней (старые карты не меняются). */
+export function searchSnkrdunk(query: string): Promise<ShopItem[]> {
+  return cached(`shop:snkrdunk:${query}`, 30 * DAY, async () => parseSnkrdunk(await page(`${SNKRDUNK}/search?keywords=${encodeURIComponent(query)}`)));
 }
 
-/** Поиск Hareruya2 по японскому имени (страница около 3 МБ): кэш на 30 дней. */
-export function searchHareruya2(name: string): Promise<ShopItem[]> {
-  return cached(`shop:hareruya2:${name}`, 30 * DAY, async () =>
-    parseHareruya2(await page(`${HARERUYA2}/search?q=${encodeURIComponent(name)}&type=product`)),
+/** Поиск Hareruya2 (страница до 3 МБ): кэш на 30 дней. */
+export function searchHareruya2(query: string): Promise<ShopItem[]> {
+  return cached(`shop:hareruya2:${query}`, 30 * DAY, async () =>
+    parseHareruya2(await page(`${HARERUYA2}/search?q=${encodeURIComponent(query)}&type=product`)),
   );
 }
 
 /** Какую карту ищем: японское имя, номер и знаменатель (у промо — промо-код), δ ли она, если известно. */
 export type ShopWanted = { name: string; number: string; total: string; delta?: boolean | null };
+
+/**
+ * Запрос к магазину: имя и номер, как в названии товара («ピカチュウ 001/028», «フライゴン 033/ADV-P»). По одному имени у
+ * частых покемонов выдача на десятки страниц (ピカチュウ у Hareruya2 — 17), и нужной карты на первой нет.
+ */
+export function shopQuery({ name, number, total }: Pick<ShopWanted, 'name' | 'number' | 'total'>): string | null {
+  const plain = cleanShopName(name).name;
+  const three = (value: string) => (/^\d+$/.test(value) ? normalizeNumber(value).padStart(3, '0') : value);
+  return plain ? `${plain} ${three(number)}/${three(total)}` : null;
+}
 
 /** Позиции магазина, которые и есть эта карта: номер, знаменатель или промо-код, имя и δ. */
 export function matchingShopItems(items: readonly ShopItem[], wanted: ShopWanted): ShopItem[] {
@@ -145,8 +155,8 @@ export function matchingShopItems(items: readonly ShopItem[], wanted: ShopWanted
  * зато обычная JPG с CORS). Магазин, который не ответил, пропускается. null — не нашлось ни у кого.
  */
 export async function findShopImage(wanted: ShopWanted): Promise<{ image: string; shop: ShopItem['shop'] } | null> {
-  const query = cleanShopName(wanted.name).name;
-  if (query.length < 2) return null;
+  const query = shopQuery(wanted);
+  if (!query) return null;
   for (const search of [searchSnkrdunk, searchHareruya2]) {
     const items = await search(query).catch(() => []);
     const [item] = matchingShopItems(items, wanted);
@@ -209,8 +219,8 @@ export async function shopCover(found: { image: string; shop: ShopItem['shop'] }
  * SNKRDUNK первым; если его картинку не удалось вырезать (нет доступа к пикселям), — Hareruya2.
  */
 export async function findShopCover(wanted: ShopWanted): Promise<{ low: string; high: string; shop: ShopItem['shop'] } | null> {
-  const query = cleanShopName(wanted.name).name;
-  if (query.length < 2) return null;
+  const query = shopQuery(wanted);
+  if (!query) return null;
   const [item] = matchingShopItems(await searchSnkrdunk(query).catch(() => []), wanted);
   if (item) {
     const cover = await trimTransparent(item.image);

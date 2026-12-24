@@ -2,6 +2,7 @@
 export const SECTIONS = [
   { path: '/home', label: 'Главная', match: ['/home'] },
   { path: '/library', label: 'Альбом', match: ['/library', '/card/', '/scan'] },
+  { path: '/catalog', label: 'Каталог', match: ['/catalog', '/set/'] },
   { path: '/decks', label: 'Колоды', match: ['/decks'] },
   { path: '/friends', label: 'Друзья', match: ['/friends', '/u/'] },
 ] as const;

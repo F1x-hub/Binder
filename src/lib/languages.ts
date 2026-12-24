@@ -34,7 +34,8 @@ export type CardLanguage = (typeof CARD_LANGUAGES)[number];
  * которые выглядят так же, но собраны из выгрузок официальных баз (src/lib/cn-catalog.ts,
  * src/lib/ko-catalog.ts).
  */
-export type TcgdexLanguage = 'en' | 'ja' | 'zh-tw' | 'zh-cn' | 'ko' | 'id' | 'th';
+export const CATALOG_LANGUAGES = ['en', 'ja', 'zh-cn', 'zh-tw', 'ko', 'id', 'th'] as const;
+export type TcgdexLanguage = (typeof CATALOG_LANGUAGES)[number];
 
 /** short — значок на карте, card — подпись целиком. */
 export const LANGUAGE_LABELS: Record<CardLanguage, { short: string; card: string }> = {
@@ -108,9 +109,27 @@ export function catalogFor(lang: CardLanguage): { tcgdex: TcgdexLanguage | null;
   }
 }
 
+/**
+ * ID для Firestore: правила пускают латиницу, цифры, точку, «_» и «-», а у двух десятков карт в ID есть
+ * другой знак (Unown «exu-!» и «exu-%3F», корейский сет «g+k»). Он пишется кодом: «exu-.x21», а дальше
+ * латиницы — четырьмя цифрами: «.uff0d».
+ */
+export function safeId(id: string): string {
+  return id.replace(/[^A-Za-z0-9._-]/g, (char) => {
+    const code = char.charCodeAt(0).toString(16);
+    return code.length > 2 ? `.u${code.padStart(4, '0')}` : `.x${code.padStart(2, '0')}`;
+  });
+}
+
+/** ID каталога из ID Firestore. */
+export function fromSafeId(id: string): string {
+  return id.replace(/\.x([0-9a-f]{2})|\.u([0-9a-f]{4})/g, (_, short: string, long: string) => String.fromCharCode(Number.parseInt(short ?? long, 16)));
+}
+
 /** ID документа в альбоме: у английской карты — её ID в TCGdex, у остальных — с языком через «_». */
 export function albumDocId(cardId: string, lang: CardLanguage): string {
-  return lang === 'en' ? cardId : `${cardId}_${lang}`;
+  const id = safeId(cardId);
+  return lang === 'en' ? id : `${id}_${lang}`;
 }
 
 /**
@@ -126,7 +145,7 @@ export function baseDocId(docId: string): string {
 export function catalogIdOf(docId: string, lang: CardLanguage): string {
   const suffix = `_${lang}`;
   const base = baseDocId(docId);
-  return lang !== 'en' && base.endsWith(suffix) ? base.slice(0, -suffix.length) : base;
+  return fromSafeId(lang !== 'en' && base.endsWith(suffix) ? base.slice(0, -suffix.length) : base);
 }
 
 /**

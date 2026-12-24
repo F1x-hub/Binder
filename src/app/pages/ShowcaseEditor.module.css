@@ -127,6 +127,12 @@
   cursor: pointer;
 }
 
+/* Карта, до которой далеко: поля и рамка — как у .option */
+.blank {
+  padding-top: calc(6px + max(2px, var(--border)));
+  padding-inline: calc(6px + max(2px, var(--border)));
+}
+
 .option:hover {
   border-color: var(--line);
 }

@@ -7,7 +7,7 @@ vi.mock('@/lib/kv-cache', () => ({
   cachePut: async () => undefined,
 }));
 
-import { detailIdsFrom, twCardFrom, twImage } from '@/lib/asia-tw';
+import { asiaCardFrom, detailIdsFrom, twImage } from '@/lib/asia-tw';
 import { catalog, findCandidates } from '@/lib/catalog';
 import { buildCnIndex, cnCatalog, setCnIndexForTests, type RawCnDataset } from '@/lib/cn-catalog';
 import { decide, type Candidate, type DetectedCard } from '@/lib/matching';
@@ -308,14 +308,14 @@ describe('сканы китайских карт', () => {
     expect(cardImage('https://assets.tcgdex.net/ja/SV/SV2a/094', 'low')).toBe('https://assets.tcgdex.net/ja/SV/SV2a/094/low.webp');
   });
 
-  it('страница карты сайта Pokémon Asia: имя, номер, код сета', () => {
-    const html = `<title>妙蛙種子 | 訓練家網站</title>
+  it('страница карты сайта Pokémon Asia: имя, номер, сет', () => {
+    const html = `<h1 class="pageHeader cardDetail"><span class="evolveMarker">基礎</span> 妙蛙種子 </h1>
       <span class="collectorNumber">
                         001/165
                     </span>
       <a href="/tw/card-search/list/?expansionCodes=SV2a">強化擴充包「寶可夢卡牌151」</a>`;
-    expect(twCardFrom(8124, html)).toEqual({ detailId: 8124, name: '妙蛙種子', number: '001', total: '165', setCode: 'SV2a', image: twImage(8124) });
-    expect(twCardFrom(1, '<title>x</title>')).toBeNull();
+    expect(asiaCardFrom('tw', 8124, html)).toMatchObject({ detailId: 8124, name: '妙蛙種子', number: '001', total: '165', setCode: 'SV2a', setName: '寶可夢卡牌151', image: twImage(8124) });
+    expect(asiaCardFrom('tw', 1, '<title>x</title>')).toBeNull();
     expect(detailIdsFrom('<a href="/tw/card-search/detail/8124/"></a><a href="/tw/card-search/detail/8124/"></a><a href="/tw/card-search/detail/9/">')).toEqual([8124, 9]);
   });
 

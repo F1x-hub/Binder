@@ -1,9 +1,9 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
-import type { OwnedCard } from '@/lib/collection';
 import { CARD_FORMS, countLabel } from '@/lib/format';
 import { imageFiles } from '@/lib/photo';
 import { useUpdateBlocker } from '@/lib/useUpdateBlocker';
+import { AddedSets } from '@/scan/AddedSets';
 import { ClubKeyMissing } from '@/scan/ClubKeyMissing';
 import { Choice, Featured, Missing, PhotoChoice } from '@/scan/ScanFlow';
 import { useScan, type Photo, type ScanItem } from '@/scan/useScan';
@@ -18,7 +18,6 @@ import styles from './ScanDesk.module.css';
 
 type Props = {
   uid: string;
-  owned: ReadonlyMap<string, OwnedCard>;
   /** Фото, брошенные на главную вкладки (src/app/scan-handoff.ts) */
   initialFiles?: File[];
   onOpenAlbum: () => void;
@@ -35,8 +34,8 @@ type Numbered = { item: ScanItem; n: number };
  * от модели, справа список всех карт с выбором вариантов, внизу липкая кнопка «Добавить N».
  * Фото можно перетащить на страницу, вставить из буфера (Ctrl+V) или выбрать файлом.
  */
-export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
-  const scan = useScan(uid, owned);
+export function ScanDesk({ uid, initialFiles, onOpenAlbum }: Props) {
+  const scan = useScan(uid);
   const [, navigate] = useLocation();
   // Пока фото читается или карты не добавлены в альбом, Binder не перезагружается на новую версию
   useUpdateBlocker('scan', scan.busy || scan.adding || scan.items.length > 0);
@@ -109,22 +108,25 @@ export function ScanDesk({ uid, owned, initialFiles, onOpenAlbum }: Props) {
     body = <ClubKeyMissing variant="page" uid={uid} failed={scan.keyFailed} onRetry={scan.retryKey} onOpenAdmin={() => navigate('/admin')} />;
   } else if (scan.added !== null) {
     body = (
-      <EmptyState
-        variant="page"
-        title={`В альбом добавлено: ${countLabel(scan.added, CARD_FORMS)}`}
-        action={
-          <div className={styles.doneActions}>
-            <Button className={styles.inline} start={<ScanIcon stroke={1.9} />} onClick={scan.reset}>
-              Сканировать ещё
-            </Button>
-            <Button variant="link" onClick={onOpenAlbum}>
-              Открыть альбом
-            </Button>
-          </div>
-        }
-      >
-        Карточки уже в альбоме. Следующие фото можно перетащить сюда или вставить из буфера.
-      </EmptyState>
+      <div className={styles.done}>
+        <EmptyState
+          variant="page"
+          title={`В альбом добавлено: ${countLabel(scan.added.length, CARD_FORMS)}`}
+          action={
+            <div className={styles.doneActions}>
+              <Button className={styles.inline} start={<ScanIcon stroke={1.9} />} onClick={scan.reset}>
+                Сканировать ещё
+              </Button>
+              <Button variant="link" onClick={onOpenAlbum}>
+                Открыть альбом
+              </Button>
+            </div>
+          }
+        >
+          Карточки уже в альбоме. Следующие фото можно перетащить сюда или вставить из буфера.
+        </EmptyState>
+        <AddedSets docIds={scan.added} />
+      </div>
     );
   } else if (scan.key && total === 0) {
     body = <DropZone active={dragging} onPick={pick} />;

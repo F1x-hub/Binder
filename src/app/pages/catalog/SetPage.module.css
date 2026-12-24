@@ -1,0 +1,151 @@
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heroRow {
+  composes: heroRow from '../Library.module.css';
+}
+
+.hero {
+  composes: hero from '../Page.module.css';
+}
+
+.title {
+  composes: title from '../Page.module.css';
+}
+
+.meta {
+  composes: heroMeta from '../Page.module.css';
+}
+
+.textLink {
+  composes: textLink from '../Page.module.css';
+}
+
+.srOnly {
+  composes: srOnly from '../library/Panel.module.css';
+}
+
+/* Сколько собрано: по нижнему краю шапки, как график в альбоме */
+.collected {
+  flex: 0 1 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  composes: track from '../library/SidePanels.module.css';
+  height: 6px;
+  border-radius: 3px;
+}
+
+.fill {
+  composes: fill from '../library/SidePanels.module.css';
+}
+
+/* Поиск, «Все / Есть / Нет», язык карт и сортировка */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.search {
+  composes: search from '../library/FilterBar.module.css';
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+/* На телефоне поиск — своя строка во всю ширину. Сильнее одного класса — из-за порядка модулей */
+@media (max-width: 560px) {
+  .bar > .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.show {
+  composes: views from '../Library.module.css';
+}
+
+.showButton {
+  composes: viewButton from '../Library.module.css';
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.showOn {
+  composes: viewOn from '../Library.module.css';
+}
+
+.showCount {
+  font-weight: 500;
+}
+
+.selects {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.panel {
+  composes: panel from '../library/Panel.module.css';
+}
+
+.head {
+  composes: head from '../library/Panel.module.css';
+}
+
+.subtitle {
+  composes: title from '../library/Panel.module.css';
+}
+
+.muted {
+  composes: muted from '../library/Panel.module.css';
+}
+
+.grid {
+  composes: grid from '../library/CardGrid.module.css';
+}
+
+.item {
+  composes: item from '../library/CardGrid.module.css';
+}
+
+.nothing {
+  composes: box from '../library/NothingFound.module.css';
+}
+
+.nothingText {
+  composes: text from '../library/NothingFound.module.css';
+}
+
+.nothingAll {
+  composes: reset from '../library/NothingFound.module.css';
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.skeletonSlot {
+  composes: skeletonSlot from '../Library.module.css';
+}
+
+.skeletonCaption {
+  composes: skeletonCaption from '../Library.module.css';
+}
+
+.site {
+  composes: muted from '../library/Panel.module.css';
+}

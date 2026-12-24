@@ -1,27 +1,22 @@
-import { onSnapshot } from 'firebase/firestore';
-import { useEffect, useState } from 'react';
-import { binderDb } from '@/lib/db';
-import { deckFromDoc, decksOf, type Deck } from '@/lib/decks';
+import { useMemo } from 'react';
+import type { Deck } from '@/lib/decks';
+import { useLive, type Live } from '@/lib/live-store';
+import { ownDecks } from '@/lib/own';
 
-export type DecksState = { status: 'loading' } | { status: 'ready'; decks: Deck[] } | { status: 'error'; message: string };
+export type DecksState =
+  | { status: 'loading' }
+  /** live — колоды пришли с сервера; иначе это копия с прошлого раза, менять их по ней нельзя */
+  | { status: 'ready'; decks: Deck[]; live: boolean }
+  | { status: 'error'; message: string };
 
-/** Колоды участника: живая подписка на members/{uid}/decks, новые изменения — сверху. */
+export function decksOfLive(live: Live<Deck[]>): DecksState {
+  if (live.status === 'loading') return { status: 'loading' };
+  if (live.status === 'error') return { status: 'error', message: live.problem.message };
+  return { status: 'ready', decks: live.value, live: live.live };
+}
+
+/** Колоды участника: копия с прошлого раза, а следом живая подписка на members/{uid}/decks. Новые изменения — сверху. */
 export function useDecks(uid: string | null): DecksState {
-  const [state, setState] = useState<DecksState>({ status: 'loading' });
-
-  useEffect(() => {
-    if (!uid) return;
-    setState({ status: 'loading' });
-    return onSnapshot(
-      decksOf(binderDb(), uid),
-      (snapshot) => {
-        const time = (deck: Deck) => deck.updatedAt?.toMillis() ?? Number.MAX_SAFE_INTEGER;
-        const decks = snapshot.docs.map((item) => deckFromDoc(item.id, item.data())).sort((a, b) => time(b) - time(a));
-        setState({ status: 'ready', decks });
-      },
-      (error) => setState({ status: 'error', message: error.message }),
-    );
-  }, [uid]);
-
-  return state;
+  const live = useLive(ownDecks, uid);
+  return useMemo(() => decksOfLive(live), [live]);
 }

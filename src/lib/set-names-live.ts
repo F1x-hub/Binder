@@ -62,9 +62,9 @@ async function japaneseName(code: string): Promise<string | null> {
 /** У Тайваня, Индонезии и Таиланда с японскими совпадают только коды бустеров: «SVK» у них другой товар. */
 const ASIA_BOOSTER = /^(?:S|SV|M)\d+[A-Za-z]?$/;
 
-/** Нужно ли спрашивать имя сета в сети: сет не английский, а в таблице его нет. */
+/** Нужно ли спрашивать имя сета в сети: сет не английский, а имени нет ни в таблице, ни в списке карт. */
 export function needsLiveSetName(ref: SetRef): boolean {
-  return setCodeOfRef(ref) !== null && knownSetName(ref) === null;
+  return !ref.setEnglish && setCodeOfRef(ref) !== null && knownSetName(ref) === null;
 }
 
 /** Английское имя сета, которого нет в таблице; null — нет и в сети (или она не ответила). */

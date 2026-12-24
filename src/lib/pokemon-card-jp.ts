@@ -24,7 +24,7 @@ export type OfficialHit = { id: string; name: string; image: string; folder: str
 /** Карта со своей страницы: имя, номер, знаменатель (у промо — код промо), знак сета и картинка. */
 export type OfficialCard = { id: string; name: string; number: string; total: string | null; mark: string | null; image: string };
 
-type RawSearch = { cardList?: Array<{ cardID?: unknown; cardThumbFile?: unknown; cardNameViewText?: unknown }> };
+type RawSearch = { maxPage?: unknown; cardList?: Array<{ cardID?: unknown; cardThumbFile?: unknown; cardNameViewText?: unknown }> };
 
 export function hitsFrom(json: RawSearch): OfficialHit[] {
   return (json.cardList ?? []).flatMap((raw) => {
@@ -54,14 +54,26 @@ export function officialCardFrom(id: string, html: string): OfficialCard | null 
   return { id, name, number: printed[1]!, total: printed[2] ?? null, mark, image: `${SITE}${src}` };
 }
 
-/** Поиск по напечатанному имени (pg — промо SV-P или M-P), первая страница выдачи (39 карт). Кэш на неделю. */
+/** Больше страниц не читаем: у ピカチュウ их 9. */
+const MOST_PAGES = 15;
+
+/**
+ * Поиск по напечатанному имени (pg — промо SV-P или M-P), кэш на неделю. На странице 39 карт, новые впереди, поэтому
+ * читаются все: у ピカチュウ карт 329. «hits»: под прежним ключом «search» лежит только первая страница.
+ */
 export function searchOfficial(keyword: string, pg: string | null): Promise<OfficialHit[]> {
   const query = new URLSearchParams({ keyword, regulation_sidebar_form: 'all', sm_and_keyword: 'true' });
   if (pg) query.set('pg', pg);
-  return cached(`jpofficial:search:${pg ?? ''}:${keyword}`, 7 * DAY, async () => {
-    const response = await fetch(`${SITE}/card-search/resultAPI.php?${query.toString()}`);
+  const read = async (page: number): Promise<RawSearch> => {
+    const response = await fetch(`${SITE}/card-search/resultAPI.php?${query.toString()}${page > 1 ? `&page=${page}` : ''}`);
     if (!response.ok) throw new Error(`pokemon-card.com ответил ${response.status}`);
-    return hitsFrom((await response.json()) as RawSearch);
+    return (await response.json()) as RawSearch;
+  };
+  return cached(`jpofficial:hits:${pg ?? ''}:${keyword}`, 7 * DAY, async () => {
+    const first = await read(1);
+    const pages = Math.min(Number(first.maxPage) || 1, MOST_PAGES);
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => read(index + 2)));
+    return [first, ...rest].flatMap(hitsFrom);
   });
 }
 
@@ -109,7 +121,8 @@ function sameTotal(card: string | null, wanted: string | null, setCode: string):
 /**
  * Карта под этим кодом сета, номером и именем. Номер должен совпасть, знаменатель — если известен
  * с обеих сторон, папка картинки — у сетов с SM, а имя — от 0.8 (у старых карт TCGdex имя
- * записано иначе, чем на карте, поэтому не строгое равенство). Смотрим не больше шести карт выдачи.
+ * записано иначе, чем на карте, поэтому не строгое равенство). Смотрим не больше шести карт выдачи, у сетов
+ * DP–XY — сначала карты из похожей папки («BW6» — «BW6-Bf»).
  */
 export async function findOfficialCard(wanted: { name: string; number: string; total: string | null; setCode: string }): Promise<OfficialCard | null> {
   const keyword = searchName(wanted.name);
@@ -117,7 +130,10 @@ export async function findOfficialCard(wanted: { name: string; number: string; t
   const code = wanted.setCode.trim();
   const pg = PG_PROMOS.has(code.toUpperCase()) ? code.toUpperCase() : null;
   const folder = officialFolder(code);
-  const hits = (await searchOfficial(keyword, pg)).filter((hit) => !folder || hit.folder?.toLowerCase() === folder.toLowerCase());
+  const found = (await searchOfficial(keyword, pg)).filter((hit) => !folder || hit.folder?.toLowerCase() === folder.toLowerCase());
+  const base = /^[A-Za-z]+\d+/.exec(code)?.[0].toUpperCase();
+  const near = (hit: OfficialHit) => Boolean(!folder && base && hit.folder && /^[A-Za-z]+\d+/.exec(hit.folder)?.[0].toUpperCase() === base);
+  const hits = [...found.filter(near), ...found.filter((hit) => !near(hit))];
   for (const hit of hits.slice(0, 6)) {
     const card = await officialCard(hit.id).catch(() => null);
     if (!card || !sameNumber(card.number, wanted.number)) continue;
