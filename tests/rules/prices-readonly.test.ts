@@ -414,6 +414,21 @@ describe('ежедневная задача цен', () => {
     expect(await read(`prices/sv03/months/${month}`)).toEqual(history);
   });
 
+  // С 21 по 24 декабря 2026 задача падала на карте swsh4.5-40: Admin SDK не понимал точку в пути mergeFields
+  it('карта с точкой в ID пишется, а соседние карты и дни остаются', async () => {
+    await seedMember('alice');
+    await seed('members/alice/cards/swsh4.5-40', card('swsh4.5'));
+    await seed('prices/swsh4.5', { cards: { 'swsh4.5-41': { u: 2, e: 2, d: '2026-11-01' } } });
+    stubFetch((url) => (url.pathname === '/v2/en/cards/swsh4.5-40' ? json({ ...SV03_125, id: 'swsh4.5-40' }) : undefined));
+    const report = await refreshClubPrices(adminFirestore(admin), { today });
+    expect(report.tcgdex.docs).toEqual({ marked: 1, partial: 0, skipped: 0 });
+    expect(await read('prices/swsh4.5')).toEqual({
+      cards: { 'swsh4.5-40': { u: 24.8, e: 19.5, d: today }, 'swsh4.5-41': { u: 2, e: 2, d: '2026-11-01' } },
+      server: today,
+    });
+    expect(await read(`prices/swsh4.5/months/${month}`)).toEqual({ 'swsh4.5-40': { [dd]: { u: 24.8, e: 19.5 } } });
+  });
+
   it('освежённая карта пишется точечно: соседние карты документа и прежние дни истории остаются', async () => {
     await seedClub();
     await seed('prices/sv03', { cards: { 'sv03-125': { u: 1, e: 1, d: '2026-11-01' }, 'sv03-999': { u: 2, e: 2, d: '2026-11-01' } } });

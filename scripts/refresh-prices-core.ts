@@ -1,4 +1,4 @@
-import { FieldPath, type Firestore } from 'firebase-admin/firestore';
+import { FieldPath, type DocumentReference, type Firestore, type WriteBatch } from 'firebase-admin/firestore';
 import { clubKeysFrom } from '@/lib/club-keys';
 import { ownedFromDoc, type OwnedCard } from '@/lib/collection';
 import { blockUntil, nextUsage, type BlockReason, type KeyStates, type UsageMetadata } from '@/lib/justtcg-keys';
@@ -164,11 +164,23 @@ async function readCards<T>(db: Firestore, docId: string): Promise<Record<string
 
 type Written = keyof DocCounts;
 
+type PathValue = [path: FieldPath, value: unknown];
+
+/**
+ * Записать только эти пути; документа может ещё не быть, и пустой set с merge его создаёт. Не set с
+ * mergeFields: Admin SDK не находит в данных путь с точкой в ID карты (swsh4.5-40) и роняет всю задачу.
+ */
+function writePaths(batch: WriteBatch, ref: DocumentReference, values: PathValue[]): void {
+  const [first, ...rest] = values;
+  if (!first) return;
+  batch.set(ref, {}, { merge: true });
+  batch.update(ref, ...first, ...rest.flat());
+}
+
 /**
  * Одна запись на документ кэша и одна на месяц истории, как у браузера, но точечно: пишутся
- * только пути cards.{ID} освежённых карт и {ID}.{ДД} истории (mergeFields), остальные карты
- * документа не трогаются. Пустую карту cards писать нельзя: при merge она заменила бы все
- * карты документа. mark — все карты альбомов в документе сегодня свежие, и документ получает
+ * только пути cards.{ID} освежённых карт и {ID}.{ДД} истории, остальные карты документа не
+ * трогаются. mark — все карты альбомов в документе сегодня свежие, и документ получает
  * отметку задачи server; иначе прежняя отметка остаётся как была.
  */
 async function writePrices(
@@ -181,12 +193,12 @@ async function writePrices(
   const { cards, history } = update;
   const ids = Object.keys(cards);
   if (ids.length === 0 && !mark) return 'skipped';
-  const fields = ids.map((id) => new FieldPath('cards', id));
-  if (mark) fields.push(new FieldPath(SERVER_FIELD));
+  const fields: PathValue[] = ids.map((id) => [new FieldPath('cards', id), cards[id]]);
+  if (mark) fields.push([new FieldPath(SERVER_FIELD), today]);
   const batch = db.batch();
-  batch.set(db.doc(`prices/${docId}`), { cards, [SERVER_FIELD]: today }, { mergeFields: fields });
-  const days = Object.entries(history).flatMap(([id, byDay]) => Object.keys(byDay).map((day) => new FieldPath(id, day)));
-  if (days.length > 0) batch.set(db.doc(`prices/${docId}/months/${today.slice(0, 7)}`), history, { mergeFields: days });
+  writePaths(batch, db.doc(`prices/${docId}`), fields);
+  const days = Object.entries(history).flatMap(([id, byDay]) => Object.entries(byDay).map(([day, price]): PathValue => [new FieldPath(id, day), price]));
+  writePaths(batch, db.doc(`prices/${docId}/months/${today.slice(0, 7)}`), days);
   await batch.commit();
   return mark ? 'marked' : 'partial';
 }
