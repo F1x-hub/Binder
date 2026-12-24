@@ -71,13 +71,20 @@ export type CardDataDeps = {
   save: (entries: Record<string, LateData>) => Promise<void>;
 };
 
-const keys = new WeakMap<OwnedCard, string>();
+/** Запись альбома или её CardView */
+type Recorded = OwnedCard & Pick<CardView, 'addedAs'>;
 
-/** От чего зависит цена: карта, печать и версия, а у карты вне базы — и напечатанное имя (по нему она ищется). */
-function keyOf(card: OwnedCard): string {
+const keys = new WeakMap<Recorded, string>();
+
+/**
+ * От чего зависит цена: карта, печать и версия, а у карты вне базы — и напечатанное имя (по нему она ищется).
+ * У записи альбома и у её CardView ключ один: спрашивается цена по второй, а на экран берётся по первой.
+ */
+function keyOf(card: Recorded): string {
   let key = keys.get(card);
   if (key === undefined) {
-    key = [card.docId, card.variant ?? '', card.version ?? '', card.printed?.name ?? '', card.printed?.englishName ?? ''].join('|');
+    const printed = card.printed ?? card.addedAs;
+    key = [card.docId, card.variant ?? '', card.version ?? '', printed?.name ?? '', printed?.englishName ?? ''].join('|');
     keys.set(card, key);
   }
   return key;
@@ -209,7 +216,8 @@ export function createCardData(deps: CardDataDeps, now: () => number = Date.now)
     },
 
     get: (card: OwnedCard): LateData | undefined => entries.get(keyOf(card)),
-    isSearching: (card: OwnedCard): boolean => searching.has(keyOf(card)),
+    /** Цены ещё не спрашивали или ответили не все источники: «не нашлось» говорить рано */
+    isSearching: (card: OwnedCard): boolean => searching.has(keyOf(card)) || !entries.get(keyOf(card))?.asked,
 
     /** Спросить цены карт, о которых давно не спрашивали. */
     async refresh(views: readonly CardView[]): Promise<void> {

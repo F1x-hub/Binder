@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Atlas } from '@/lib/atlas/format';
-import { cardFacts, listedDeckInfo, listedFacet, listedFacts, productOf, setSize } from '@/lib/atlas/listed';
+import { cardFacts, listedDeckInfo, listedFacet, listedFacts, listedProduct, productOf, setSize } from '@/lib/atlas/listed';
 import { openAtlas, setAtlasReader } from '@/lib/atlas/load';
 import { twinOf } from '@/lib/atlas/twin';
+import { createCardData } from '@/lib/card-data';
 import { recordView } from '@/lib/card-view';
 import { customCard, type OwnedCard, type PrintedCard } from '@/lib/collection';
 import type { CardLanguage, TcgdexLanguage } from '@/lib/languages';
@@ -93,6 +94,35 @@ describe('карта альбома по списку', () => {
   it('карта списка описывается одинаково в альбоме и на странице сета', () => {
     const { ja } = lists;
     expect(cardFacts(ja, ja.find('PCG5-065'))).toEqual(listedFacts(inCatalog('PCG5-065', 'PCG5', 'ja')));
+  });
+});
+
+describe('цена карты альбома', () => {
+  it('спрошена по карте с экрана, а видна по записи альбома — как бы карта ни была записана', async () => {
+    const data = createCardData({
+      prices: async () => new Map(),
+      versions: async () => new Map(),
+      japanese: async () => new Map(),
+      rate: async () => null,
+      product: listedProduct,
+      group: async () => ({ usd: 5.29, kind: 'market', note: 'рынок' }),
+      find: async () => null,
+      facts: async () => null,
+      load: async () => undefined,
+      save: async () => undefined,
+    });
+    const cards = [
+      inCatalog('PCG5-065', 'PCG5', 'ja'),
+      asPrinted('ja', { name: 'メガゲンガーex', englishName: 'Mega Gengar ex', number: '003', total: '021', setCode: 'MBG' }),
+      asPrinted('ja', { name: 'フライゴン', englishName: 'Flygon', number: '011', total: '019', setCode: null }),
+      asPrinted('zh-cn', { name: '太阳伊布ex', englishName: null, number: '028', total: '30th-P', setCode: '30thSCZSLH' }),
+      asPrinted('ja', { name: 'ピカチュウ', englishName: 'Pikachu', number: '999', total: '998', setCode: 'NEW' }),
+    ];
+    const views = cards.map((card) => ({ ...recordView(card), ...listedFacts(card) }));
+    expect(views.map((view) => view.catalog)).toEqual(['ja', 'ja', null, 'zh-cn', null]);
+    await data.refresh(views);
+    expect(cards.map((card) => data.get(card)?.price?.u)).toEqual(cards.map(() => 5.29));
+    expect(cards.some((card) => data.isSearching(card))).toBe(false);
   });
 });
 

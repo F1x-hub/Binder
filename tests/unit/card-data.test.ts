@@ -126,6 +126,8 @@ describe('цены карт альбома', () => {
     let answer!: (value: null) => void;
     const { data } = store({ prices: priced(null, 10), group: () => new Promise((resolve) => (answer = resolve)) });
     const one = card('sv03-125');
+    // Ещё не спросили — ещё и не «не нашлось»
+    expect(data.isSearching(one)).toBe(true);
     const done = data.refresh(views(one));
     await vi.advanceTimersByTimeAsync(1);
     expect(data.get(one)?.price).toMatchObject({ u: 11, e: 10 });

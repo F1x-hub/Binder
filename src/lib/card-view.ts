@@ -1,4 +1,4 @@
-import { NO_NUMBER, setKey, type OwnedCard } from '@/lib/collection';
+import { NO_NUMBER, setKey, type OwnedCard, type PrintedCard } from '@/lib/collection';
 import { catalogFor } from '@/lib/languages';
 import { findJapaneseCard, tcgdexJaLimitless, type LimitlessRef } from '@/lib/limitless';
 import type { CardPrice, JapaneseRef } from '@/lib/price-refresh';
@@ -24,7 +24,7 @@ export type CardView = OwnedCard & {
   total?: string | null;
   releaseDate: string | null;
   price: CardPrice | null;
-  /** Цена ещё ищется у TCGplayer и магазинов (src/lib/price-finder.ts) */
+  /** Цены нет, но ответили ещё не все источники */
   pricing?: boolean;
   /** Не та же карта, а похожая из английской базы: язык карты не определён */
   approximate: boolean;
@@ -34,6 +34,8 @@ export type CardView = OwnedCard & {
   listed?: string;
   /** Группа альбома карты, которой нет в каталоге, но есть в списке: «ja:tp24175» */
   group?: string;
+  /** Карта теперь в каталоге (printed пуст), а в альбом добавлена как напечатана: вот так */
+  addedAs?: PrintedCard;
 };
 
 const numeric = (total: string | null | undefined) => (total && /^\d+$/.test(total) ? Number(total) : null);

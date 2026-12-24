@@ -107,7 +107,7 @@ export function listedFacts(card: OwnedCard): Partial<CardView> | null {
   const names = card.lang === atlas.lang ? {} : { name: printed.name, englishName: facts.name === printed.name ? null : facts.name };
   const { source, set, id } = atlas.card(index);
   // Добавлена как напечатана, а теперь есть в каталоге: дальше она — обычная карта каталога, только ID записи прежний
-  if (source === 'catalog') return { ...facts, ...names, cardId: id, catalog: atlas.lang, setId: set.id, printed: null };
+  if (source === 'catalog') return { ...facts, ...names, cardId: id, catalog: atlas.lang, setId: set.id, printed: null, addedAs: printed };
   return { ...facts, ...names, group: listedGroup(atlas, set) };
 }
 
