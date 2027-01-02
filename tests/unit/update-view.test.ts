@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HubState } from '@/lib/hub-client';
-import { HUB_BANNER_PAUSE, hubCanUpdate, hubLine, ofThisVersion, updateBanner, updateErrorText, updateStatus, LOCAL_BUILD_DETAIL } from '@/lib/update-view';
+import { HUB_BANNER_PAUSE, hubCanUpdate, hubDownload, hubLine, ofThisVersion, updateBanner, updateErrorText, updateStatus, LOCAL_BUILD_DETAIL } from '@/lib/update-view';
 
 const NOW = Date.UTC(2026, 11, 13, 12, 0);
 
@@ -214,5 +214,23 @@ describe('баннер поп-апа', () => {
     expect(updateBanner(state({}, { status: 'forbidden' }), 0, NOW)?.kind).toBe('action');
     expect(updateBanner(state({ connected: false }), 0, NOW)?.text).toBe('Папка Binder не подключена к Extension Hub');
     expect(updateBanner(state({ folderMismatch: true }), 0, NOW)?.kind).toBe('action');
+  });
+});
+
+describe('hubDownload: какой файл хаба нужен компьютеру', () => {
+  const release = 'https://github.com/F1x-hub/ExtensionHub/releases/latest';
+
+  it('у Windows и Mac с процессором Apple свой файл', () => {
+    expect(hubDownload({ os: 'win', arch: 'x86-64' })).toEqual({ url: `${release}/download/ExtensionHubSetup.exe`, hint: null });
+    const mac = hubDownload({ os: 'mac', arch: 'arm64' });
+    expect(mac.url).toBe(`${release}/download/ExtensionHub-mac-arm64.zip`);
+    expect(mac.hint).toContain('Всё равно открыть');
+    expect(hubDownload({ os: 'mac', arch: 'arm' })).toEqual(mac);
+  });
+
+  it('где хаб не работает, ведёт на страницу релиза', () => {
+    expect(hubDownload()).toEqual({ url: release, hint: null });
+    expect(hubDownload({ os: 'linux', arch: 'x86-64' }).url).toBe(release);
+    expect(hubDownload({ os: 'mac', arch: 'x86-64' })).toMatchObject({ url: release, hint: expect.stringContaining('Intel') });
   });
 });

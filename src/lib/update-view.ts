@@ -58,9 +58,26 @@ const ERRORS: Record<string, string> = {
   RECOVERY_REQUIRED: 'Обновление прервалось. Открой Extension Hub: он доведёт его до конца.',
   CONFIRMATION_EXPIRED: 'Chrome не перезапустил Binder вовремя, хаб вернул прежнюю версию.',
   VERSION_SKIPPED: 'Эту версию ты вернул назад в хабе, сама она не ставится.',
-  FOLDER_PROTECTED: 'Windows не даёт хабу писать в папку Binder.',
+  FOLDER_PROTECTED: 'Система не даёт хабу писать в папку Binder.',
   FOLDER_UNAVAILABLE: 'Папка Binder недоступна.',
 };
+
+const HUB_RELEASE = 'https://github.com/F1x-hub/ExtensionHub/releases/latest';
+
+/**
+ * Где этому компьютеру взять хаб и что сделать с файлом, если это не очевидно. Ответ
+ * `runtime.getPlatformInfo()`; пока его нет и там, где хаб не работает, — страница релиза.
+ */
+export function hubDownload({ os, arch }: { os?: string; arch?: string } = {}): { url: string; hint: string | null } {
+  if (os === 'win') return { url: `${HUB_RELEASE}/download/ExtensionHubSetup.exe`, hint: null };
+  if (os === 'mac' && arch?.startsWith('arm')) {
+    return {
+      url: `${HUB_RELEASE}/download/ExtensionHub-mac-arm64.zip`,
+      hint: 'Распакуй файл и открой Extension Hub. Если macOS не даст, зайди в «Системные настройки» → «Конфиденциальность и безопасность» и нажми «Всё равно открыть». Потом нажми «Установить хаб» в его окне.',
+    };
+  }
+  return { url: HUB_RELEASE, hint: os === 'mac' ? 'Хаба для Mac с процессором Intel нет.' : null };
+}
 
 /** Объяснение ошибки хаба или клиента. Неизвестный код остаётся кодом: по нему ищут в отчёте. */
 export function updateErrorText(code: string | null | undefined): string {

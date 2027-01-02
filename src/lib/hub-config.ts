@@ -33,6 +33,3 @@ export const HUB_HOST = 'com.binder.updater' + (HUB_CHANNEL === 'test' ? '.test'
 
 /** Где клиент раз в день узнаёт о новом релизе, пока хаба нет. У тестовой сборки релизов нет. */
 export const RELEASES_REPOSITORY = HUB_CHANNEL === 'release' ? 'F1x-hub/Binder' : undefined;
-
-/** Установщик хаба: всегда последний релиз. */
-export const HUB_DOWNLOAD_URL = 'https://github.com/F1x-hub/ExtensionHub/releases/latest/download/ExtensionHubSetup.exe';

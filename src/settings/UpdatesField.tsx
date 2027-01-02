@@ -1,10 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { sendHubCommand, type BusyReason, type HubState } from '@/lib/hub-client';
-import { HUB_DOWNLOAD_URL } from '@/lib/hub-config';
 import { inExtension } from '@/lib/tabs';
 import { blockersText } from '@/lib/update-blockers';
-import { hubCanUpdate, hubLine, updateErrorText, updateStatus, type UpdateAction } from '@/lib/update-view';
+import { hubCanUpdate, hubDownload, hubLine, updateErrorText, updateStatus, type UpdateAction } from '@/lib/update-view';
 import { useHubState } from '@/lib/useHubState';
 import { Button } from '@/ui/Button';
 import { cx } from '@/ui/cx';
@@ -32,6 +31,11 @@ export function UpdatesField({ labelledBy, compact = false }: Props) {
   const [failure, setFailure] = useState<string | null>(null);
   /** Страницы заняты: спрашиваем, обновлять ли всё равно */
   const [blocked, setBlocked] = useState<{ action: 'update' | 'reload'; reasons: BusyReason[] } | null>(null);
+
+  const [download, setDownload] = useState(() => hubDownload());
+  useEffect(() => {
+    if (inExtension()) void browser.runtime.getPlatformInfo().then((info) => setDownload(hubDownload(info)));
+  }, []);
 
   const known = state ?? null;
   const view = updateStatus(known);
@@ -135,7 +139,7 @@ export function UpdatesField({ labelledBy, compact = false }: Props) {
 
       <div className={styles.actions}>
         {view.action === 'hub-download' ? (
-          <a className={styles.download} href={HUB_DOWNLOAD_URL} target="_blank" rel="noreferrer">
+          <a className={styles.download} href={download.url} target="_blank" rel="noreferrer">
             {view.actionLabel}
           </a>
         ) : (
@@ -159,6 +163,7 @@ export function UpdatesField({ labelledBy, compact = false }: Props) {
         </Button>
       </div>
 
+      {view.action === 'hub-download' && download.hint && <p className={styles.message}>{download.hint}</p>}
       {message && (
         <p className={styles.message} role="status">
           {message}
